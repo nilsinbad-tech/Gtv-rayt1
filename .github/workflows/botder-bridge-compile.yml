@@ -53,7 +53,7 @@ jobs:
 
           """
           # Smali class files end after their last .end method; there is no .end class directive.
-          p.write_text(s.rstrip() + "\\n\\n" + method.strip() + "\\n")
+          p.write_text(s.rstrip() + "\n\n" + method.strip() + "\n")
           PY
           grep -q 'optionsCopy' "$ROW"
       - name: Rebuild, align and sign private offline checkpoint
