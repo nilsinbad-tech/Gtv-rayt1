@@ -1,0 +1,72 @@
+name: BOTDER native rendering audit
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - botder-native-render-audit
+    paths:
+      - .github/workflows/native-render-audit.yml
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Download the original APK from the existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p input extracted report
+          gh release download Gatray --repo "${{ github.repository }}" --pattern "*.apk" --dir input
+          APK="$(find input -name '*.apk' -print -quit)"
+          test -n "$APK"
+          sha256sum "$APK" | tee report/apk-sha256.txt
+          unzip -q "$APK" -d extracted
+      - name: Inspect native libraries and engine payloads
+        run: |
+          {
+            echo "# BOTDER native rendering audit"
+            echo
+            echo "Original APK: GTA V Clean Project v2.0"
+            echo
+            echo "## ELF inventory"
+            find extracted -type f \( -name '*.so' -o -path '*/assets/engine/*.bin' \) -print0 |
+            while IFS= read -r -d '' f; do
+              echo
+              echo "### $f"
+              file "$f"
+              readelf -h "$f" 2>/dev/null | grep -E 'Class:|Machine:|OS/ABI:|Type:' || true
+              readelf -d "$f" 2>/dev/null | grep NEEDED || true
+              readelf -Ws "$f" 2>/dev/null | c++filt | grep -Ei 'reflection|mirror|cubemap|vehicle.*paint|waterreflection|renderphase' | head -100 || true
+            done
+          } > report/native-inventory.txt
+          find extracted -type f \( -name '*.so' -o -path '*/assets/engine/*.bin' \) -print0 |
+          while IFS= read -r -d '' f; do
+            base="$(basename "$f")"
+            strings -a -n 6 "$f" 2>/dev/null |
+              grep -Ei 'reflectionQuality|reflectionMSAA|gReflection|Reflection_Mip|reflectionBlur|reflection_hdr|vehicle_paint|enveff|REFLECTION_MAP|CRenderPhaseReflection|CRenderPhaseMirrorReflection|CRenderPhaseWaterReflection|RenderCubeMap|SmartBlitCubeMap|MIRROR_RT|ReflectionTex|Vulkan|VK_FORMAT' |
+              sed "s#^#$base: #" >> report/reflection-strings.txt || true
+          done
+          for f in extracted/assets/engine/*.bin extracted/lib/arm64-v8a/*.so; do
+            [ -f "$f" ] || continue
+            base="$(basename "$f")"
+            readelf -Ws "$f" 2>/dev/null | c++filt |
+              grep -Ei 'reflection|mirror|cubemap|vehicle.*paint|waterreflection|renderphase' |
+              sed "s#^#$base: #" >> report/reflection-symbols.txt || true
+          done
+          {
+            echo "# Summary"
+            echo
+            echo "## Reflection strings"
+            cat report/reflection-strings.txt 2>/dev/null || true
+            echo
+            echo "## Reflection symbols"
+            cat report/reflection-symbols.txt 2>/dev/null || true
+          } > report/REPORT.md
+      - name: Upload native rendering audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOTDER-Native-Rendering-Audit
+          path: report/
+          if-no-files-found: error
+          retention-days: 14
