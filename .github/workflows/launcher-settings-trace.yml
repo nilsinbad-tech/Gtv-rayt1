@@ -30,17 +30,18 @@ jobs:
           curl -fsSL -o /usr/local/bin/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
           chmod +x /usr/local/bin/apktool
           apktool --version
-      - name: Decode and export launcher classes
+      - name: Decode and export engine bridge classes
         run: |
           apktool d -f "$APK" -o decoded
           mkdir -p trace/classes
-          find decoded -type f -name '*.smali' | grep -E '/(LauncherActivity|GtaFrontend|NSGraphics|NSGraphicsRows|NSQuality|NSOptions|NSExitButtonInstall|NSEngineFile|GTAVNativeActivity)(\$[^/]*)?\.smali$' > trace/classes.txt || true
+          find decoded -type f -name '*.smali' | grep -E '/(LauncherActivity|GtaFrontend|NSGraphics|NSGraphicsRows|NSQuality|NSOptions|NSExitButtonInstall|NSEngine|NSEngineFile|NSTrainer|NSTrainerWindow|GTAVNativeActivity)(\$[^/]*)?\.smali$' > trace/classes.txt || true
           while IFS= read -r f; do
-            [ -f "$f" ] && cp "$f" trace/classes/
+            [ -f "$f" ] && cp "$f" "trace/classes/$(basename "$f")"
           done < trace/classes.txt
+          grep -RniE 'CLEO|cleos|DEBUG_SCRIPT_MODE|androidUseDebugScripts|commandline|nativeSet|native.*Vehicle|SET_VEHICLE_ENVEFF_SCALE|enveff|trainer|script' decoded/smali* > trace/script-and-native-bridge-hits.txt || true
           grep -RniE 'resolution|fpsTarget|vsync|gfx_|textureQuality|quality|e173|e161|SharedPreferences|nativeSet|set.*Graphics|graphics' decoded/smali* > trace/settings-dataflow-hits.txt || true
           {
-            echo "# BOTDER launcher graphics settings trace"
+            echo "# BOTDER script/native bridge trace"
             echo
             echo "APK SHA-256:"
             sha256sum "$APK"
@@ -51,13 +52,16 @@ jobs:
             echo "Exported Smali class paths:"
             cat trace/classes.txt
             echo
-            echo "Search hits:"
+            echo "Script/native bridge hits:"
+            cat trace/script-and-native-bridge-hits.txt
+            echo
+            echo "Graphics settings hits:"
             cat trace/settings-dataflow-hits.txt
           } > trace/REPORT.md
       - name: Upload trace
         uses: actions/upload-artifact@v4
         with:
-          name: BOTDER-Launcher-Settings-Trace
+          name: BOTDER-Script-Native-Bridge-Trace
           path: trace/
           if-no-files-found: error
           retention-days: 14
