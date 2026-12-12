@@ -141,3 +141,9 @@ The advanced page must look and feel like a distinct premium mobile graphics con
 - Preserve original listeners and their side effects; invoke each original listener once only. Preserve Custom visibility and low-RAM texture-quality behavior.
 - Do not add decorative controls that claim to change rendering when no verified engine path exists. Reflection profile cards may be shown as a clearly marked preview/locked state until the native mapping is verified.
 - Preserve original APK contents, Clean Project attribution, and the untouched original release asset. Modified APK must be rebuilt, signed with a BOTDER-owned key, signature-verified, and install-tested separately.
+
+## Signing / online-service compatibility gate (newly confirmed)
+
+The launcher contains an APK integrity check in `com.thegwchr.fuzzy.C0275a.m31a(Context)`. It compares the installed signing-certificate SHA-256 against the official expected value and also requires the packaged native-library filename set to match an exact whitelist (`libgtav.so`, `libfzvulkan.so`, `libhook_impl.so`, `libmain_hook.so`, `libfile_redirect_hook.so`, `libgsl_alloc_hook.so`, all under `arm64-v8a`). A rebuilt APK signed with a BOTDER-owned key will therefore fail the official-build check even if its APK signature is valid. The launcher explicitly warns that GWSC and Online are unavailable when this check fails.
+
+The original signing certificate is visible in the APK, but the corresponding private signing key is not present in the APK and cannot be recovered from it. Do not claim that re-signing preserves official identity or online compatibility. Unless the user supplies an authorized official signing key or the project owner provides a supported signing route, treat any modified APK as a private/offline build and preserve the integrity check rather than silently bypassing it. This gate must be resolved and documented before producing a distributable APK.
