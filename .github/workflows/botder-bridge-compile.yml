@@ -214,8 +214,67 @@ jobs:
               return-void
           .end method
           """
+          # Add two profile buttons backed by a BOTDER-only SharedPreferences file.
+          profile_buttons = r"""
+              new-instance v1, Landroid/widget/Button;
+              invoke-direct {v1, p0}, Landroid/widget/Button;-><init>(Landroid/content/Context;)V
+              const-string v2, "GUARDAR PERFIL MEDIUM"
+              invoke-virtual {v1, v2}, Landroid/widget/Button;->setText(Ljava/lang/CharSequence;)V
+              new-instance v2, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;
+              const-string v3, "MEDIUM"
+              invoke-direct {v2, p0, v3}, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;-><init>(Landroid/content/Context;Ljava/lang/String;)V
+              invoke-virtual {v1, v2}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
+              invoke-virtual {v0, v1}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
+              new-instance v1, Landroid/widget/Button;
+              invoke-direct {v1, p0}, Landroid/widget/Button;-><init>(Landroid/content/Context;)V
+              const-string v2, "GUARDAR PERFIL HIGH"
+              invoke-virtual {v1, v2}, Landroid/widget/Button;->setText(Ljava/lang/CharSequence;)V
+              new-instance v2, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;
+              const-string v3, "HIGH"
+              invoke-direct {v2, p0, v3}, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;-><init>(Landroid/content/Context;Ljava/lang/String;)V
+              invoke-virtual {v1, v2}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
+              invoke-virtual {v0, v1}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
+          """
+          anchor = "              new-instance v1, Landroid/app/AlertDialog$Builder;"
+          if anchor not in helper:
+              raise SystemExit("Could not locate Graphics Lab dialog anchor")
+          helper = helper.replace(anchor, profile_buttons + "\\n" + anchor, 1)
           (pkg / "BOTDERAdvanced.smali").write_text(helper)
           (pkg / "BOTDERAdvanced$1.smali").write_text(listener)
+          profile_listener = r""".class public final Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;
+          .super Ljava/lang/Object;
+          .source "BOTDERAdvanced.java"
+          .implements Landroid/view/View$OnClickListener;
+
+          .field private final context:Landroid/content/Context;
+          .field private final profile:Ljava/lang/String;
+
+          .method public constructor <init>(Landroid/content/Context;Ljava/lang/String;)V
+              .locals 0
+              invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+              iput-object p1, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->context:Landroid/content/Context;
+              iput-object p2, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->profile:Ljava/lang/String;
+              return-void
+          .end method
+
+          .method public onClick(Landroid/view/View;)V
+              .locals 3
+              iget-object v0, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->context:Landroid/content/Context;
+              const-string v1, "botder_graphics"
+              const/4 v2, 0x0
+              invoke-virtual {v0, v1, v2}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+              move-result-object v0
+              invoke-interface {v0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+              move-result-object v0
+              const-string v1, "reflection_profile"
+              iget-object v2, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->profile:Ljava/lang/String;
+              invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+              move-result-object v0
+              invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->apply()V
+              return-void
+          .end method
+          """
+          (pkg / "BOTDERAdvanced$2.smali").write_text(profile_listener)
           s = exit_file.read_text()
           needle = '    invoke-static {p0}, Lcom/thegwchr/fuzzy/NSLanguage;->reopen(Lcom/thegwchr/fuzzy/LauncherActivity;)V\n\n    return-void'
           replacement = '    invoke-static {p0}, Lcom/thegwchr/fuzzy/NSLanguage;->reopen(Lcom/thegwchr/fuzzy/LauncherActivity;)V\n\n    invoke-static {p0}, Lcom/thegwchr/fuzzy/BOTDERAdvanced;->install(Lcom/thegwchr/fuzzy/LauncherActivity;)V\n\n    return-void'
@@ -230,7 +289,13 @@ jobs:
           ADV="$(find decoded -type f -name 'BOTDERAdvanced.smali' -print -quit)"
           test -n "$ADV"
           ! grep -q 'addMirrors\|OptionRow;->setIndex\|OptionRow$Listener;->changed' "$ADV"
-          ! find decoded -type f -name 'BOTDERAdvanced$2.smali' -print -quit | grep -q .
+          PROFILE="$(find decoded -type f -name 'BOTDERAdvanced$2.smali' -print -quit)"
+          test -n "$PROFILE"
+          grep -q 'botder_graphics' "$PROFILE"
+          grep -q 'reflection_profile' "$PROFILE"
+          grep -q 'GUARDAR PERFIL MEDIUM' "$ADV"
+          grep -q 'GUARDAR PERFIL HIGH' "$ADV"
+          ! grep -q 'getSharedPreferences.*launcher' "$PROFILE"
       - name: Rebuild, align and sign private offline checkpoint
         run: |
           apktool b decoded -o botder-bridge-unsigned.apk
