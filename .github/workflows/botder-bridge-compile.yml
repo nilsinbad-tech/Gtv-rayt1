@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - botder-native-render-audit
-    paths:
-      - .github/workflows/botder-bridge-compile.yml
 jobs:
   bridge-compile:
     runs-on: ubuntu-latest
