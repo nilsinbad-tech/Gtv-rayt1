@@ -18,6 +18,7 @@
 #include <unordered_set>
 #include <type_traits>
 
+// Runtime probe only: capture shader modules and pipeline-stage metadata; no render output is changed.
 #define BOTDER_TAG "BOTDER_RENDER"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, BOTDER_TAG, __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, BOTDER_TAG, __VA_ARGS__)
