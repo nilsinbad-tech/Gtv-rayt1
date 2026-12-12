@@ -238,7 +238,7 @@ jobs:
           anchor = "new-instance v1, Landroid/app/AlertDialog$Builder;"
           if anchor not in helper:
               raise SystemExit("Could not locate Graphics Lab dialog anchor")
-          helper = helper.replace(anchor, profile_buttons + "\\n" + anchor, 1)
+          helper = helper.replace(anchor, profile_buttons + "\n" + anchor, 1)
           (pkg / "BOTDERAdvanced.smali").write_text(helper)
           (pkg / "BOTDERAdvanced$1.smali").write_text(listener)
           profile_listener = r""".class public final Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;
