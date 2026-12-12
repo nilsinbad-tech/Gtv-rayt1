@@ -219,3 +219,12 @@ Implementation sequence now narrowed to:
 5. Do not expose MEDIUM/HIGH as working render profiles yet. Show them as a clearly labelled preview/locked capability until a native render parameter is traced to an actual setter/consumer.
 
 No APK code has been modified in this checkpoint. This is a more precise implementation plan, not a claim that a modified APK exists.
+
+
+## 2026-12-12 OptionRow encapsulation check
+
+A closer read of `GtaFrontend$OptionRow.smali` corrected one detail in the proposed mirror-row design: the `options` array is private, while `listener` is package-local. A same-package helper can call the effective listener, but cannot safely copy the option labels without a small accessor on OptionRow. The correct bridge is a package-local `optionsCopy()[Ljava/lang/String;` method that returns a clone of the private array, plus package-local LauncherActivity accessors that return a snapshot of the row/key associations and the current panel. Returning a clone avoids exposing mutable internal option storage.
+
+The original `settingRow()` implementation confirms it creates the row from the display-label array, attaches `LauncherActivity$44`, and then registers the row in the global `settingRows` and `settingKeys` collections. The advanced page must not call this method for mirrored controls. It should build a separate presentation container and mirror rows, use `optionsCopy()` for the visible labels, delegate the current original listener exactly once, and synchronize both indices through `setIndex()`.
+
+This check is a code-level refinement only. No APK source, DEX, resource, native library, or release asset has been modified. The next patch must add and test these accessors before the advanced screen is attached, so an incorrect mirror cannot corrupt the original settings navigation.
