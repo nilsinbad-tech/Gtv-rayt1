@@ -199,7 +199,8 @@ jobs:
               invoke-virtual {v1, v2}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
               const v2, 0xff8b7cff
               invoke-virtual {v1, v2}, Landroid/widget/TextView;->setTextColor(I)V
-              invoke-virtual {v1, v2, v2, v2, v2}, Landroid/view/View;->setPadding(IIII)V
+              const/16 v3, 0x10
+              invoke-virtual {v1, v3, v3, v3, v3}, Landroid/view/View;->setPadding(IIII)V
               invoke-virtual {v0, v1}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
               new-instance v1, Landroid/widget/TextView;
               invoke-direct {v1, p0}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V
