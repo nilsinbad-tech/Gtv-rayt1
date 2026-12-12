@@ -1,0 +1,98 @@
+name: BOTDER Vulkan hook and render integration audit
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - botder-native-render-audit
+    paths:
+      - .github/workflows/botder-vulkan-hook-audit.yml
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Recover and verify exact original APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p input extracted report
+          gh release download Gatray --repo "${{ github.repository }}" --pattern "*.apk" --dir input
+          APK="$(find input -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          sha256sum "$APK" | tee report/apk-sha256.txt
+          EXPECTED="f52d736cb9c72b7a00c4d5c89dcd0a71fa6b1a29e73097e9f1aa94e752561b9e"
+          ACTUAL="$(sha256sum "$APK" | awk '{print $1}')"
+          test "$ACTUAL" = "$EXPECTED"
+          unzip -q "$APK" -d extracted
+      - name: Install ARM64 ELF analysis tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-aarch64-linux-gnu
+      - name: Inspect Vulkan entry points, hook libraries, and render resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIBS="extracted/lib/arm64-v8a"
+          ENGINES="extracted/assets/engine"
+          {
+            echo "# BOTDER Vulkan integration audit"
+            echo
+            echo "Original APK hash verified against the fixed SHA-256."
+            echo
+            echo "## Native library inventory"
+            find "$LIBS" -maxdepth 1 -type f -name '*.so' -printf '%f %s bytes\\n' | sort
+            echo
+            echo "## Dynamic imports and exports"
+            for f in "$LIBS"/*.so "$ENGINES"/*.bin; do
+              [ -f "$f" ] || continue
+              echo
+              echo "### $f"
+              aarch64-linux-gnu-readelf -d "$f" 2>/dev/null | grep -E 'NEEDED|SONAME|RPATH|RUNPATH' || true
+              aarch64-linux-gnu-readelf -Ws "$f" 2>/dev/null | c++filt | grep -Ei 'vk(Create|Destroy|Get|Queue|Cmd|Allocate|Bind|Map|Unmap|Acquire|Present)|JNI_OnLoad|dlopen|dlsym|hook|egl|ANativeWindow|CRenderPhase|Reflection|Mirror|CubeMap' | head -300 || true
+            done
+          } > report/native-symbols.txt
+          {
+            echo "# Vulkan and hook-related embedded strings"
+            for f in "$LIBS"/*.so "$ENGINES"/*.bin; do
+              [ -f "$f" ] || continue
+              base="$(basename "$f")"
+              strings -a -n 5 "$f" 2>/dev/null |
+                grep -Ei 'vk(Create|Destroy|Get|Queue|Cmd|Allocate|Bind|Map|Unmap|Acquire|Present)|VK_LAYER|VK_EXT|VK_KHR|Vulkan|JNI_OnLoad|android_dlopen_ext|dlopen|dlsym|Dobby|ShadowHook|xhook|hook_impl|swapchain|renderpass|framebuffer|depth.?stencil|depth.?buffer|shader.?module|pipeline|ReflectionTex|REFLECTION_MAP|CRenderPhaseReflection|MIRROR_RT|vehicle_paint|Specular' |
+                sed "s#^#$base: #" || true
+            done
+          } > report/vulkan-hook-strings.txt
+          {
+            echo "# Vulkan imports by binary"
+            for f in "$LIBS"/*.so "$ENGINES"/*.bin; do
+              [ -f "$f" ] || continue
+              base="$(basename "$f")"
+              imports="$(aarch64-linux-gnu-readelf -Ws "$f" 2>/dev/null | awk '$7=="UND" {print $8}' | grep -E '^vk(Create|Destroy|Get|Queue|Cmd|Allocate|Bind|Map|Unmap|Acquire|Present)' | sort -u || true)"
+              if [ -n "$imports" ]; then
+                echo "## $base"
+                printf '%s\\n' "$imports"
+                echo
+              fi
+            done
+          } > report/vulkan-imports.txt
+          {
+            echo "# Summary"
+            echo
+            echo "## Hash"
+            cat report/apk-sha256.txt
+            echo
+            echo "## Vulkan imports"
+            cat report/vulkan-imports.txt
+            echo
+            echo "## Hook and render symbols"
+            grep -Ei 'hook|JNI_OnLoad|dlopen|dlsym|vk(Create|Destroy|Get|Queue|Cmd|Allocate|Bind|Map|Unmap|Acquire|Present)|CRenderPhase|Reflection|Mirror|CubeMap' report/native-symbols.txt | head -500 || true
+            echo
+            echo "## Relevant strings"
+            cat report/vulkan-hook-strings.txt
+          } > report/REPORT.md
+      - name: Upload audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOTDER-Vulkan-Hook-Integration-Audit
+          path: report/
+          retention-days: 14
