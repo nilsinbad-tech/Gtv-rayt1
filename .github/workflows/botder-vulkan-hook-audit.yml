@@ -25,6 +25,7 @@ jobs:
           ACTUAL="$(sha256sum "$APK" | awk '{print $1}')"
           test "$ACTUAL" = "$EXPECTED"
           unzip -q "$APK" -d extracted
+          unzip -Z1 "$APK" | grep -Ei '\\.(rpf|yft|ytd|ybn|ypt|fxc|spv|spvbin)$|pipeline-seed|engine/' > report/game-render-assets.txt || true
       - name: Install ARM64 ELF analysis tools
         run: |
           sudo apt-get update
@@ -37,8 +38,6 @@ jobs:
           ENGINES="extracted/assets/engine"
           {
             echo "# BOTDER Vulkan integration audit"
-            echo
-            echo "Original APK hash verified against the fixed SHA-256."
             echo
             echo "## Native library inventory"
             find "$LIBS" -maxdepth 1 -type f -name '*.so' -printf '%f %s bytes\\n' | sort
@@ -76,16 +75,43 @@ jobs:
             done
           } > report/vulkan-imports.txt
           {
+            echo "# Hook implementation disassembly"
+            for f in "$LIBS/libopeniv.so" "$LIBS/libopn161.so" "$LIBS/libmain_hook.so" "$LIBS/libhook_impl.so"; do
+              [ -f "$f" ] || continue
+              echo
+              echo "## $(basename "$f")"
+              aarch64-linux-gnu-nm -anC "$f" 2>/dev/null | grep -E 'hook_elf_got|hook_thread|start_hook_worker|g_hook_targets|init_hook_param|hook_android_dlopen_ext|hook_fopen' || true
+              for sym in hook_elf_got hook_thread start_hook_worker; do
+                aarch64-linux-gnu-objdump -d -C --disassemble="$sym" "$f" 2>/dev/null || true
+              done
+            done
+          } > report/hook-disassembly.txt
+          {
+            echo "# GOT/PLT relocations for hook and Vulkan bridge libraries"
+            for f in "$LIBS/libfile_redirect_hook.so" "$LIBS/libfzvulkan.so" "$LIBS/libmain_hook.so" "$LIBS/libopeniv.so" "$LIBS/libopn161.so"; do
+              [ -f "$f" ] || continue
+              echo
+              echo "## $(basename "$f")"
+              aarch64-linux-gnu-readelf -rW "$f" 2>/dev/null | grep -Ei 'vk|dlopen|dlsym|hook|android_dlopen|fopen' | head -300 || true
+            done
+          } > report/hook-vulkan-relocations.txt
+          {
             echo "# Summary"
             echo
-            echo "## Hash"
+            echo "## Original hash"
             cat report/apk-sha256.txt
+            echo
+            echo "## Game/render asset archive entries"
+            cat report/game-render-assets.txt
             echo
             echo "## Vulkan imports"
             cat report/vulkan-imports.txt
             echo
-            echo "## Hook and render symbols"
-            grep -Ei 'hook|JNI_OnLoad|dlopen|dlsym|vk(Create|Destroy|Get|Queue|Cmd|Allocate|Bind|Map|Unmap|Acquire|Present)|CRenderPhase|Reflection|Mirror|CubeMap' report/native-symbols.txt | head -500 || true
+            echo "## Hook disassembly"
+            cat report/hook-disassembly.txt
+            echo
+            echo "## Hook/Vulkan relocations"
+            cat report/hook-vulkan-relocations.txt
             echo
             echo "## Relevant strings"
             cat report/vulkan-hook-strings.txt
