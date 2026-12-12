@@ -29,7 +29,7 @@ jobs:
       - name: Install ARM64 ELF analysis tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y binutils-aarch64-linux-gnu
+          sudo apt-get install -y binutils-aarch64-linux-gnu spirv-tools
       - name: Inspect Vulkan entry points, hook libraries, and render resources
         shell: bash
         run: |
@@ -82,8 +82,24 @@ jobs:
               echo "## $(basename "$f")"
               aarch64-linux-gnu-nm -anC "$f" 2>/dev/null | grep -E 'hook_elf_got|hook_thread|start_hook_worker|g_hook_targets|init_hook_param|hook_android_dlopen_ext|hook_fopen' || true
               for sym in hook_elf_got hook_thread start_hook_worker; do
-                aarch64-linux-gnu-objdump -d -C --disassemble="$sym" "$f" 2>/dev/null || true
+                line="$(aarch64-linux-gnu-readelf -Ws "$f" 2>/dev/null | c++filt | grep -m1 "$sym" || true)"
+                [ -n "$line" ] || continue
+                addr="$(echo "$line" | awk '{print $2}')"
+                size="$(echo "$line" | awk '{print $3}')"
+                start=$((16#$addr))
+                stop=$((start + size))
+                echo "### $sym @ 0x$addr size $size"
+                aarch64-linux-gnu-objdump -d -C --start-address="$start" --stop-address="$stop" "$f" 2>/dev/null || true
               done
+              line="$(aarch64-linux-gnu-readelf -Ws "$f" 2>/dev/null | c++filt | grep -m1 'g_hook_targets' || true)"
+              if [ -n "$line" ]; then
+                addr="$(echo "$line" | awk '{print $2}')"
+                size="$(echo "$line" | awk '{print $3}')"
+                start=$((16#$addr))
+                stop=$((start + size))
+                echo "### g_hook_targets data @ 0x$addr size $size"
+                aarch64-linux-gnu-objdump -s --start-address="$start" --stop-address="$stop" "$f" 2>/dev/null || true
+              fi
             done
           } > report/hook-disassembly.txt
           {
@@ -95,6 +111,59 @@ jobs:
               aarch64-linux-gnu-readelf -rW "$f" 2>/dev/null | grep -Ei 'vk|dlopen|dlsym|hook|android_dlopen|fopen' | head -300 || true
             done
           } > report/hook-vulkan-relocations.txt
+          mkdir -p report/spirv
+          python3 - "$ENGINES" report/spirv <<'PY'
+          import pathlib, struct, subprocess, sys
+          src = pathlib.Path(sys.argv[1])
+          out = pathlib.Path(sys.argv[2])
+          magic = b"\\x03\\x02\\x23\\x07"
+          found = 0
+          for binary in sorted(src.glob("*.bin")):
+              data = binary.read_bytes()
+              pos = 0
+              while True:
+                  off = data.find(magic, pos)
+                  if off < 0:
+                      break
+                  pos = off + 4
+                  if off % 4:
+                      continue
+                  words = memoryview(data)[off:]
+                  if len(words) < 20:
+                      continue
+                  version, generator, bound, schema = struct.unpack_from("<IIII", words, 4)
+                  if bound == 0 or bound > 10000000 or schema != 0:
+                      continue
+                  total = 5
+                  limit = len(words) // 4
+                  valid = True
+                  while total < limit:
+                      inst = struct.unpack_from("<I", words, total * 4)[0]
+                      wc = inst >> 16
+                      if wc == 0 or total + wc > limit:
+                          valid = False
+                          break
+                      total += wc
+                  if not valid or total <= 5:
+                      continue
+                  blob = bytes(words[:total * 4])
+                  name = f"{binary.stem}_{off:08x}.spv"
+                  path = out / name
+                  path.write_bytes(blob)
+                  check = subprocess.run(["spirv-val", "--target-env", "vulkan1.1", str(path)], capture_output=True, text=True)
+                  if check.returncode == 0:
+                      found += 1
+                      (out / (name + ".dis")).write_text(subprocess.run(["spirv-dis", str(path)], capture_output=True, text=True, check=True).stdout)
+                  else:
+                      path.unlink(missing_ok=True)
+          (out / "scan-summary.txt").write_text(f"Validated SPIR-V modules: {found}\\n")
+          PY
+          {
+            echo "# Pipeline seed metadata"
+            file extracted/assets/pipeline-seed.list 2>/dev/null || true
+            xxd -l 160 extracted/assets/pipeline-seed.list 2>/dev/null || true
+            strings -a -n 5 extracted/assets/pipeline-seed.list 2>/dev/null | head -80 || true
+          } > report/pipeline-seed.txt
           {
             echo "# Summary"
             echo
@@ -109,6 +178,12 @@ jobs:
             echo
             echo "## Hook disassembly"
             cat report/hook-disassembly.txt
+            echo
+            echo "## SPIR-V scan"
+            cat report/spirv/scan-summary.txt
+            echo
+            echo "## Pipeline seed"
+            cat report/pipeline-seed.txt
             echo
             echo "## Hook/Vulkan relocations"
             cat report/hook-vulkan-relocations.txt
