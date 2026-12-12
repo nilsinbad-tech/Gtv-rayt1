@@ -1,0 +1,61 @@
+name: BOTDER APK analysis
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - botder-graphics-engine-analysis
+    paths:
+      - .github/workflows/apk-audit.yml
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Download project APK from its existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p input
+          gh release download Gatray --repo "${{ github.repository }}" --pattern "*.apk" --dir input
+          ls -lh input
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Download latest JADX
+        run: |
+          URL="$(curl -fsSL https://api.github.com/repos/skylot/jadx/releases/latest | jq -r '.assets[] | select(.name | test("jadx-.*\\.zip$")) | .browser_download_url' | head -n 1)"
+          test -n "$URL"
+          curl -fL "$URL" -o jadx.zip
+          unzip -q jadx.zip -d jadx
+          chmod +x jadx/bin/jadx
+      - name: Decompile launcher and inspect graphics references
+        run: |
+          APK="$(find input -maxdepth 1 -name "*.apk" -print -quit)"
+          test -n "$APK"
+          jadx/bin/jadx --deobf --show-bad-code --no-res --threads-count 2 -d decompiled "$APK"
+          mkdir -p report
+          grep -RniE "gfx_reflections|REFLECTION_QUALITY|GRAPHICS_PRESET|gfx_ssao|gfx_water|gfx_shadows|class NSGraphics|class NSQuality|class NSGpu|BhaiMenuService" decompiled/sources > report/graphics-references.txt || true
+          find decompiled/sources -type f | grep -E "NSGraphics|NSQuality|NSGpu|LauncherActivity|BhaiMenuService" > report/relevant-classes.txt || true
+          {
+            echo "# Decompiled graphics reference report"
+            echo
+            echo "APK: GTA V Clean Project v2.0 (SFILE.MOBI)"
+            echo
+            echo "Relevant classes:"
+            cat report/relevant-classes.txt
+            echo
+            echo "Matching source references:"
+            cat report/graphics-references.txt
+          } > report/REPORT.md
+      - name: Upload decompiled analysis
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOTDER-APK-Graphics-Analysis
+          path: |
+            report/
+            decompiled/sources/com/
+          if-no-files-found: warn
+          retention-days: 7
