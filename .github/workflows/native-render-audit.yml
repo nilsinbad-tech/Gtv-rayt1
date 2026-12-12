@@ -44,7 +44,7 @@ jobs:
           while IFS= read -r -d '' f; do
             base="$(basename "$f")"
             strings -a -n 6 "$f" 2>/dev/null |
-              grep -Ei 'reflectionQuality|reflectionMSAA|gReflection|Reflection_Mip|reflectionBlur|reflection_hdr|vehicle_paint|enveff|REFLECTION_MAP|CRenderPhaseReflection|CRenderPhaseMirrorReflection|CRenderPhaseWaterReflection|RenderCubeMap|SmartBlitCubeMap|MIRROR_RT|ReflectionTex|Vulkan|VK_FORMAT' |
+              grep -Ei 'androidGfx|androidQuality|textureQuality|gfx_reflections|reflectionQuality|ReflectionQuality|reflectionMSAA|gReflection|Reflection_Mip|reflectionBlur|reflection_hdr|vehicle_paint|enveff|REFLECTION_MAP|CRenderPhaseReflection|CRenderPhaseMirrorReflection|CRenderPhaseWaterReflection|RenderCubeMap|SmartBlitCubeMap|MIRROR_RT|ReflectionTex|Vulkan|VK_FORMAT' |
               sed "s#^#$base: #" >> report/reflection-strings.txt || true
           done
           for f in extracted/assets/engine/*.bin extracted/lib/arm64-v8a/*.so; do
