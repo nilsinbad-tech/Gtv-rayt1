@@ -109,3 +109,35 @@ The APK is not an Android Studio source project; JADX output is decompiled DEX s
 - verify signing certificate and whether a matching private signing key exists.
 
 No APK code has been changed and no modified APK has been built. The original release asset remains unchanged.
+
+## Advanced mobile UI visual specification (confirmed by user)
+
+The advanced page must look and feel like a distinct premium mobile graphics console, not like a recolored copy of the stock settings list.
+
+### Visual identity
+- Page title: **BOTDER ADVANCED / GRAPHICS LAB**.
+- Deep navy/near-black base (#07111F / #0B1422), cyan/electric-blue primary accents (#43DFFF / #00BFFF), restrained violet secondary accent (#8B7CFF), readable white text and muted blue-grey helper text.
+- High-contrast cards with rounded corners, thin cyan edge strokes, subtle gradient/soft glow treatment; selected controls get a clear illuminated state.
+- Compact technical labels and small status captions (e.g. RENDER ENGINE, REFLECTIONS, DISPLAY, IMAGE QUALITY) while keeping normal Spanish labels understandable.
+- Distinct MEDIUM and HIGH profile cards with obvious selected state and a short plain-language description.
+- Modern selectors/toggles/sliders; avoid dense tiny text, horizontal overflow, or controls that require precision tapping.
+
+### Mobile-first behavior
+- Portrait-first layout for Android phones, full-width cards, minimum comfortable touch targets, vertical scrolling, and safe-area/inset-aware spacing.
+- Keep animations minimal and inexpensive (short fades/state transitions only); no continuously animated backgrounds, particle effects, or expensive blur layers that could compete with GTA V.
+- The advanced page is a separate destination inside the APK launcher graphics settings, opened by a dedicated **CONFIGURACIÓN AVANZADA** entry. It must not replace or restyle the original settings page.
+- Include a clear back/return control to the original launcher settings. The in-game floating trainer/menu is out of scope and must remain untouched.
+
+### Content structure
+1. Header/status panel: BOTDER ADVANCED, Graphics Lab, renderer/device status where the value is genuinely available.
+2. Reflection Engine: MEDIUM/HIGH profile cards; only expose switches/levels after a verified engine mapping exists. Do not label the implementation hardware ray tracing.
+3. Display: duplicate resolution, VSync and target FPS.
+4. Performance: duplicate thread pinning if applicable; Vulkan driver import/remove remains only in the original page.
+5. Graphics: duplicate preset, texture quality (respect original low-RAM visibility), and every custom graphics option from the original page.
+6. Clean Project extras: retain the seven existing ns_graphics toggles in their own group, preserving their original preference store and native bitmask behavior.
+
+### Functional and safety requirements
+- Every duplicated standard control reads/writes the exact same launcher preference key as the original. The two views must refresh each other after changes, including after NSOptions changes the allowed FPS/resolution choices.
+- Preserve original listeners and their side effects; invoke each original listener once only. Preserve Custom visibility and low-RAM texture-quality behavior.
+- Do not add decorative controls that claim to change rendering when no verified engine path exists. Reflection profile cards may be shown as a clearly marked preview/locked state until the native mapping is verified.
+- Preserve original APK contents, Clean Project attribution, and the untouched original release asset. Modified APK must be rebuilt, signed with a BOTDER-owned key, signature-verified, and install-tested separately.
