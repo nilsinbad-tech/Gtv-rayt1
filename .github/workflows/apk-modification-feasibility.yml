@@ -30,7 +30,8 @@ jobs:
           curl -fsSL -o /usr/local/bin/apktool https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scripts/linux/apktool
           curl -fsSL -o /usr/local/bin/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
           chmod +x /usr/local/bin/apktool
-          sdkmanager --install "build-tools;35.0.0" "platform-tools"
+          # The hosted runner already includes Android build-tools; do not require sdkmanager.
+          test -d "$ANDROID_HOME/build-tools"
           find "$ANDROID_HOME/build-tools" -name apksigner -type f | head -n 1
       - name: Inspect package, DEX and signing certificate
         run: |
