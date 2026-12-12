@@ -201,3 +201,21 @@ The downloaded `BOTDER-Launcher-Settings-Trace` artifact was inspected directly.
 The trace artifact also contains the concrete `GtaFrontend$OptionRow` implementation. Its public constructor is `(Context, CharSequence, String[], int)`; `index()`, `refresh()`, `setIndex(int)`, and `step(int)` are available. This makes a presentation-only mirror technically possible, but it does not by itself expose a safe public route to the original row's private listener. The next code change must therefore first establish a package-local bridge/registry to the existing row listener and preference-key mapping, then add the advanced page. It must not create a second settings store or call the base listener directly when a wrapper is installed.
 
 The artifact confirms the current checkpoint is still analysis-only: no launcher Smali, resources, native libraries, or original APK bytes have been changed. The original release asset remains untouched. The next implementation slice is the launcher-side bridge plus a separate advanced-page container, followed by APKTool rebuild and static verification before attempting a private offline install test. Reflection MEDIUM/HIGH remains preview/locked until a verified native parameter path is wired.
+
+
+## 2026-12-12 additional Smali inspection — integration boundary
+
+A second direct inspection of the exported Smali confirms the exact post-install order in `NSExitButtonInstall.run()`: the existing integrations run through `NSMods.install()`, then the exit control is added, the home skin is applied, and language reopening runs. A BOTDER hook should be placed after the existing wrappers have been installed; it must also account for the later skin/language refresh so the advanced destination is not overwritten.
+
+The `GtaFrontend$OptionRow.listener` field is package-local (not private). A new helper in the same `com.thegwchr.fuzzy` package can therefore access the current listener directly and delegate a change exactly once, preserving the `NSQuality` and `NSOptions` wrappers. This removes the need for reflection just to invoke the effective listener. The option array and index remain private; the helper should use the existing `index()`/ `setIndex()` methods and construct mirrored rows from a captured copy of the visible labels.
+
+The launcher row collections `settingRows` and `settingKeys`, and the `settingsPanel` reference, are private. A small package-local accessor added to `LauncherActivity` is preferable to reflection for exposing a read-only snapshot of row/key pairs and the current panel. The accessor must not register mirrored rows into the global list, because that list is used by the original navigation/focus system.
+
+Implementation sequence now narrowed to:
+1. Add a minimal package-local accessor in `LauncherActivity` that returns a snapshot of the original row/key associations and exposes the existing settings panel only to the advanced-page installer.
+2. Add a package-local BOTDER page helper that creates a separate scrollable view, uses presentation-only mirror rows, delegates through each original row's current listener once, and synchronizes indices without calling listeners again.
+3. Add one guarded hook after the current NS wrappers are installed; ensure skin/language refresh does not erase the new entry.
+4. Build with APKTool 2.11.1, run DEX/smali verification, zipalign and sign with a BOTDER-owned private key. Keep the original release APK and its signing identity untouched.
+5. Do not expose MEDIUM/HIGH as working render profiles yet. Show them as a clearly labelled preview/locked capability until a native render parameter is traced to an actual setter/consumer.
+
+No APK code has been modified in this checkpoint. This is a more precise implementation plan, not a claim that a modified APK exists.
