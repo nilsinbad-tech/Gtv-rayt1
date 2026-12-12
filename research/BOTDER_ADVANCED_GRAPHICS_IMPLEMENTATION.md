@@ -8,6 +8,7 @@ SHA-256: `f52d736cb9c72b7a00c4d5c89dcd0a71fa6b1a29e73097e9f1aa94e752561b9e`
 
 Relevant source classes from JADX:
 - `com.thegwchr.fuzzy.LauncherActivity`
+- `com.thegwchr.fuzzy.GtaFrontend` (`OptionRow`)
 - `com.thegwchr.fuzzy.NSGraphics`
 - `com.thegwchr.fuzzy.NSGraphicsRows`
 - `com.thegwchr.fuzzy.NSOptions`
@@ -15,13 +16,23 @@ Relevant source classes from JADX:
 - `com.thegwchr.fuzzy.NSExitButtonInstall`
 - `com.thegwchr.fuzzy.NSTrainer`
 
-## How the original graphics settings work
+## Original settings and preference contract
 
-`LauncherActivity.buildSettingsPanel()` constructs the original settings page. It creates:
-- Display: `resolution`, `vsync`, `fpsTarget`.
-- Performance: `threadPinning2`, `vulkanDriver` (plus driver import/remove actions).
-- Graphics preset: `quality` with low/default/ultra/custom.
-- Custom graphics rows built by `buildCustomGraphics()`:
+`LauncherActivity.buildSettingsPanel()` constructs the original settings page:
+
+**Display**
+- `resolution`
+- `vsync`
+- `fpsTarget`
+
+**Performance**
+- `threadPinning2`
+- `vulkanDriver` plus driver import/remove actions
+
+**Graphics**
+- `quality` preset: low/default/ultra/custom
+- `textureQuality` (hidden when low-RAM detection is true)
+- Custom graphics values created by `buildCustomGraphics()`:
   - `gfx_lod`
   - `gfx_extendedDistance`
   - `gfx_distanceScaling`
@@ -42,14 +53,13 @@ Relevant source classes from JADX:
   - `gfx_motionBlur`
   - `gfx_fog`
   - `gfx_aniso`
-- Texture quality: `textureQuality` (not shown when low-RAM detection is true).
 - Renderer diagnostic flags are conditionally displayed only for bank builds.
 
-All standard launcher settings use SharedPreferences file `launcher`. The row factory `settingRow(...)` writes the selected string value to that preference key. `settingsArgs()` later converts those values into engine launch arguments, including `-width/-height`, `-androidNoVSync`, `-androidFpsTarget`, `-androidQuality`, `-androidGfx`, `-globalLOD`, and `-textureQuality`.
+All these standard values are stored in SharedPreferences file `launcher`. The `settingRow(...)` listener writes the selected string to its key. `settingsArgs()` later translates these values into engine launch arguments, including `-width/-height`, `-androidNoVSync`, `-androidFpsTarget`, `-androidQuality`, `-androidGfx`, `-globalLOD`, and `-textureQuality`.
 
-## Existing Clean Project advanced rows are a different feature
+## Additional graphics controls already installed by Clean Project
 
-`NSGraphicsRows.install()` adds seven effect toggles after the preset/custom graphics area:
+`NSGraphicsRows.install()` adds seven effect toggles:
 - menu FPS fix
 - far blur
 - god rays
@@ -58,36 +68,44 @@ All standard launcher settings use SharedPreferences file `launcher`. The row fa
 - underwater blur
 - depth of field
 
-These use a separate SharedPreferences file named `ns_graphics` and a native bitmask setter. They are not duplicates of the standard graphics settings and must not be mistaken for the new BOTDER section.
+They use the separate SharedPreferences file `ns_graphics` and a native bitmask setter. These are not duplicates of the normal launcher graphics values.
 
-`NSOptions.install()` also adds command-line options for light shaders, rain particles, worker threads, and extends FPS/resolution choices. These should be considered when reproducing the complete set of visible graphics/display options.
+`NSOptions.install()` adds command-line controls for light shaders and rain particles, adds worker-thread choices, and expands FPS/resolution choices. Its custom-only options write arguments into `commandline.txt`; their existing listener behavior must be preserved if they are mirrored.
 
-## Confirmed application lifecycle
+## Lifecycle and row behavior
 
-`NSExitButtonInstall.run()` invokes `NSOptions.install()`, `NSQuality.install()`, and `NSGraphicsRows.install()` after the launcher has created its settings panel. This is the existing post-build hook point used by Clean Project's additions.
+The launcher creates `settingsPanel`, `settingRows`, and `settingKeys` in `LauncherActivity`. It posts `NSExitButtonInstall` to the main-thread Handler during launcher setup. That hook calls `NSOptions.install()`, `NSQuality.install()`, and `NSGraphicsRows.install()` once the settings view exists.
 
-`NSTrainer.afterGame()` invokes `NSGraphics.start()` before attaching the trainer (offline mode), so the seven `ns_graphics` switches are applied when the game starts.
+`GtaFrontend.OptionRow` contains:
+- private `options: String[]`
+- private `index: int`
+- `listener: OptionRow.Listener`
+- `setIndex(int)`, which refreshes the displayed selection
+- `index()`
 
-## BOTDER design decision
+Its listener receives the selected index. The original `LauncherActivity.settingRow()` listener captures the preference key and its allowed value array. `NSQuality` wraps the preset listener to manage the Custom-only visibility and Super Low preset. `NSOptions` wraps custom-only rows to maintain `commandline.txt`.
 
-Do not create a second independent set of ordinary graphics values. The new **CONFIGURACIÓN AVANZADA** section should be a second UI surface over the same `launcher` preference keys used by the original menu.
+## BOTDER implementation design
 
-Implementation requirements:
-1. Preserve the existing original display/performance/graphics sections unchanged.
-2. Add a separate section titled **CONFIGURACIÓN AVANZADA**.
-3. Duplicate all applicable original display and graphics rows (resolution, VSync, FPS, preset, custom graphics, texture quality), and include the additional Clean Project display/graphics rows that are available at runtime.
-4. Both UI surfaces must read from and write to the same `launcher` keys. When either menu changes a value, refresh the corresponding row in the other menu so both show the same selection.
-5. Keep the original preset/custom visibility rules: custom-only controls remain grouped under the Custom preset. Do not accidentally expose controls which are intentionally hidden by the preset logic.
-6. Keep `vulkanDriver` and driver import/remove actions in the original performance section unless later product design explicitly asks to duplicate driver management. The BOTDER section can expose a read-only driver value if needed; it should not create a second driver picker.
-7. Keep the seven existing `ns_graphics` toggles intact and separate. The new BOTDER reflection controls may use their own BOTDER preference namespace, but they must be wired to verified engine controls before being presented as functional.
-8. The new reflection profiles MEDIUM/HIGH must not be represented as hardware ray tracing. They can only expose features/quality levels verified in the native engine.
+The new **CONFIGURACIÓN AVANZADA** is a second UI surface over the existing `launcher` keys—not a second independent settings store.
 
-## Technical risk / next implementation gate
+1. Preserve the original normal settings page and all its rows.
+2. Add a separate **CONFIGURACIÓN AVANZADA** section containing the same applicable display and graphics controls.
+3. Both menus read/write the same `launcher` values. A change in either view must refresh the matching row in the other view.
+4. Keep preset behavior: custom-only controls remain hidden unless `quality=custom`; texture quality follows the original low-RAM visibility rule.
+5. Mirror the effective values and option labels after `NSOptions.install()` modifies FPS/resolution choices. Do not bypass its existing command-line side effects for shader/rain/worker-thread options.
+6. Keep driver import/remove actions in the original performance section; do not create a second driver installer.
+7. Preserve the existing seven `ns_graphics` toggles as their own feature group. Do not rename or erase them.
+8. Add BOTDER reflection controls only after each parameter is tied to a verified engine path. MEDIUM/HIGH must not be described as hardware ray tracing.
 
-The APK is not an Android Studio source project; the inspected source is decompiled DEX output. Before editing the APK, establish a reproducible smali rebuild path and inspect:
-- how `NSExitButtonInstall` is scheduled and how often it runs;
-- the exact fields in `GtaFrontend.OptionRow` needed to clone a row and keep both rows synchronized;
-- `NSQuality` and `NSOptions` listener wrappers, so cloned rows do not bypass their behavior;
-- app signing identity and whether an existing private signing key is available.
+A safe row-mirroring implementation should use one preference key per setting and a synchronization registry of original/advanced rows. On selection, write the shared value once and update both row indices. Avoid invoking the original listener twice: some listeners write command-line arguments or manage preset visibility. For wrapped rows, route through the original listener exactly once, then synchronize the counterpart row. For preset changes, refresh advanced custom-row visibility from the same `quality` value.
+
+## Next implementation gate
+
+The APK is not an Android Studio source project; JADX output is decompiled DEX source, not a ready-to-build project. Before changing the APK:
+- confirm the exact smali rebuild/sign pipeline and preserve all original DEX/resources/native libraries;
+- inspect the scheduling/duplication guard around `NSExitButtonInstall`;
+- inspect all listener wrappers and the actual row ordering after `NSOptions.install()`;
+- verify signing certificate and whether a matching private signing key exists.
 
 No APK code has been changed and no modified APK has been built. The original release asset remains unchanged.
