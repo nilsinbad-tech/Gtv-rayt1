@@ -1,0 +1,78 @@
+name: BOTDER launcher bridge compile test
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - botder-native-render-audit
+    paths:
+      - .github/workflows/botder-bridge-compile.yml
+jobs:
+  bridge-compile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Download untouched original APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p input
+          gh release download Gatray --repo "${{ github.repository }}" --pattern "*.apk" --dir input
+          APK="$(find input -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+          sha256sum "$APK" | tee original.sha256
+      - name: Install APK build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl zipalign apksigner openjdk-17-jre-headless
+          curl -fsSL -o /usr/local/bin/apktool https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scripts/linux/apktool
+          curl -fsSL -o /usr/local/bin/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
+          chmod +x /usr/local/bin/apktool
+          apktool --version
+      - name: Decode original APK and add safe OptionRow accessor
+        run: |
+          apktool d -f "$APK" -o decoded
+          ROW="$(find decoded -type f -name 'GtaFrontend\$OptionRow.smali' -print -quit)"
+          test -n "$ROW"
+          python3 - "$ROW" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          marker = '.method optionsCopy()[Ljava/lang/String;'
+          if marker in s:
+              raise SystemExit('Accessor already exists; refusing duplicate insertion')
+          method = """
+          .method optionsCopy()[Ljava/lang/String;
+              .locals 1
+              iget-object v0, p0, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;->options:[Ljava/lang/String;
+              invoke-virtual {v0}, [Ljava/lang/String;->clone()Ljava/lang/Object;
+              move-result-object v0
+              check-cast v0, [Ljava/lang/String;
+              return-object v0
+          .end method
+
+          """
+          pos = s.rfind('.end class')
+          if pos < 0:
+              raise SystemExit('Could not locate class terminator')
+          p.write_text(s[:pos] + method + s[pos:])
+          PY
+          grep -q 'optionsCopy' "$ROW"
+      - name: Rebuild, align and sign private offline checkpoint
+        run: |
+          apktool b decoded -o botder-bridge-unsigned.apk
+          keytool -genkeypair -keystore botder-test.jks -storepass botdertest -keypass botdertest -alias botder -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=BOTDER Private Offline"
+          zipalign -f 4 botder-bridge-unsigned.apk botder-bridge-aligned.apk
+          apksigner sign --ks botder-test.jks --ks-pass pass:botdertest --key-pass pass:botdertest --out BOTDER-Bridge-Compile-Test.apk botder-bridge-aligned.apk
+          apksigner verify --verbose --print-certs BOTDER-Bridge-Compile-Test.apk
+          unzip -t BOTDER-Bridge-Compile-Test.apk | tail -n 2
+          sha256sum BOTDER-Bridge-Compile-Test.apk
+      - name: Upload compile-test artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOTDER-Bridge-Compile-Test
+          path: |
+            BOTDER-Bridge-Compile-Test.apk
+            original.sha256
+          retention-days: 7
