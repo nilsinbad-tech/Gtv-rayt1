@@ -61,7 +61,7 @@ jobs:
           name: BOTDER-Launcher-Sync-Audit
           path: BOTDER-Launcher-Sync-Audit.zip
           retention-days: 7
-      - name: Add BOTDER advanced graphics entry and preview screen
+      # BOTDER independent profile persistence build checkpoint\n      - name: Add BOTDER advanced graphics entry and preview screen
         run: |
           ACTIVITY="$(find decoded -type f -name 'LauncherActivity.smali' -print -quit)"
           EXIT="$(find decoded -type f -name 'NSExitButtonInstall.smali' -print -quit)"
