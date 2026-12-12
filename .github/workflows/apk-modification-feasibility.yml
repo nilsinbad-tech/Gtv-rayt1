@@ -39,7 +39,7 @@ jobs:
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           test -x "$apksigner"
           "$apksigner" verify --verbose --print-certs "$APK" > report/signature.txt
-          unzip -l "$APK" | grep -E '(^|/)(classes[0-9]*\\.dex|AndroidManifest.xml|resources.arsc)$' > report/apk-contents.txt || true
+          unzip -l "$APK" | grep -E '(^|/)(classes[0-9]*\.dex|AndroidManifest.xml|resources.arsc)$' > report/apk-contents.txt || true
           apktool --version > report/apktool-version.txt
           "$apksigner" version > report/apksigner-version.txt
           {
@@ -63,7 +63,7 @@ jobs:
           apktool b decoded -o report/rebuilt-unsigned.apk
           # Export launcher smali so the next implementation pass can inspect exact methods.
           mkdir -p report/launcher-smali
-          find decoded -type f -path '*/com/thegwchr/fuzzy/*.smali' -exec cp --parents {} report/launcher-smali/ ;
+          find decoded -type f -path '*/com/thegwchr/fuzzy/*.smali' -exec cp --parents {} report/launcher-smali/ \;
           find report/launcher-smali -type f | sort > report/launcher-smali-index.txt
           test -s report/apk-contents.txt
           test -s report/launcher-smali-index.txt
