@@ -34,12 +34,12 @@ jobs:
         run: |
           apktool d -f "$APK" -o decoded
           mkdir -p trace/classes
-          find decoded -type f -name '*.smali' | grep -E '/(LauncherActivity|GtaFrontend|NSGraphics|NSGraphicsRows|NSQuality|NSOptions|NSExitButtonInstall|NSEngine|NSEngineFile|NSTrainer|NSTrainerWindow|GTAVNativeActivity)(\$[^/]*)?\.smali$' > trace/classes.txt || true
+          find decoded -type f -name '*.smali' | grep -E '/(LauncherActivity|GtaFrontend|NSGraphics|NSGraphicsRows|NSQuality|NSOptions|NSExitButtonInstall|NSEngine|NSEngineFile|GameFolders|LocalGameData|GTAVNativeActivity|NSTrainer|NSTrainerWindow)(\$[^/]*)?\.smali$' > trace/classes.txt || true
           while IFS= read -r f; do
             [ -f "$f" ] && cp "$f" "trace/classes/$(basename "$f")"
           done < trace/classes.txt
           grep -RniE 'CLEO|cleos|DEBUG_SCRIPT_MODE|androidUseDebugScripts|commandline|nativeSet|native.*Vehicle|SET_VEHICLE_ENVEFF_SCALE|enveff|trainer|script' decoded/smali* > trace/script-and-native-bridge-hits.txt || true
-          grep -RniE 'resolution|fpsTarget|vsync|gfx_|textureQuality|quality|e173|e161|SharedPreferences|nativeSet|set.*Graphics|graphics' decoded/smali* > trace/settings-dataflow-hits.txt || true
+          grep -RniE 'resolution|fpsTarget|vsync|gfx_|textureQuality|quality|e173|e161|SharedPreferences|nativeSet|set.*Graphics|graphics|update2?\\.rpf|shader-cache|pipeline|game data|GameFolders|LocalGameData|Android/data|obb|externalStorage' decoded/smali* > trace/settings-dataflow-hits.txt || true
           {
             echo "# BOTDER script/native bridge trace"
             echo
