@@ -28,19 +28,20 @@ jobs:
           curl -fsSL -o /usr/local/bin/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
           chmod +x /usr/local/bin/apktool
           apktool --version
-      - name: Decode original APK and add safe OptionRow accessor
+      - name: Decode original APK and add safe launcher bridge accessors
         run: |
           apktool d -f "$APK" -o decoded
           ROW="$(find decoded -type f -name 'GtaFrontend\$OptionRow.smali' -print -quit)"
+          ACTIVITY="$(find decoded -type f -name 'LauncherActivity.smali' -print -quit)"
           test -n "$ROW"
-          python3 - "$ROW" <<'PY'
+          test -n "$ACTIVITY"
+          python3 - "$ROW" "$ACTIVITY" <<'PY'
           import pathlib, sys
-          p = pathlib.Path(sys.argv[1])
-          s = p.read_text()
+          row = pathlib.Path(sys.argv[1])
+          s = row.read_text()
           marker = '.method optionsCopy()[Ljava/lang/String;'
-          if marker in s:
-              raise SystemExit('Accessor already exists; refusing duplicate insertion')
-          method = """
+          if marker not in s:
+              method = """
           .method optionsCopy()[Ljava/lang/String;
               .locals 2
               iget-object v0, p0, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;->options:[Ljava/lang/String;
@@ -50,12 +51,47 @@ jobs:
               check-cast v0, [Ljava/lang/String;
               return-object v0
           .end method
-
           """
-          # Smali class files end after their last .end method; there is no .end class directive.
-          p.write_text(s.rstrip() + "\n\n" + method.strip() + "\n")
+              row.write_text(s.rstrip() + "\n\n" + method.strip() + "\n")
+          activity = pathlib.Path(sys.argv[2])
+          a = activity.read_text()
+          additions = [
+          ('.method botderRowsSnapshot()Ljava/util/List;', """
+          .method botderRowsSnapshot()Ljava/util/List;
+              .locals 2
+              new-instance v0, Ljava/util/ArrayList;
+              iget-object v1, p0, Lcom/thegwchr/fuzzy/LauncherActivity;->settingRows:Ljava/util/List;
+              invoke-direct {v0, v1}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V
+              return-object v0
+          .end method
+          """),
+          ('.method botderKeyForRow(Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;)Ljava/lang/String;', """
+          .method botderKeyForRow(Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;)Ljava/lang/String;
+              .locals 1
+              iget-object v0, p0, Lcom/thegwchr/fuzzy/LauncherActivity;->settingKeys:Ljava/util/Map;
+              invoke-interface {v0, p1}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+              move-result-object v0
+              check-cast v0, Ljava/lang/String;
+              return-object v0
+          .end method
+          """),
+          ('.method botderSettingsPanel()Landroid/view/View;', """
+          .method botderSettingsPanel()Landroid/view/View;
+              .locals 1
+              iget-object v0, p0, Lcom/thegwchr/fuzzy/LauncherActivity;->settingsPanel:Landroid/view/View;
+              return-object v0
+          .end method
+          """)
+          ]
+          for marker, method in additions:
+              if marker not in a:
+                  a = a.rstrip() + "\n\n" + method.strip() + "\n"
+          activity.write_text(a)
           PY
           grep -q 'optionsCopy' "$ROW"
+          grep -q 'botderRowsSnapshot' "$ACTIVITY"
+          grep -q 'botderKeyForRow' "$ACTIVITY"
+          grep -q 'botderSettingsPanel' "$ACTIVITY"
       - name: Rebuild, align and sign private offline checkpoint
         run: |
           apktool b decoded -o botder-bridge-unsigned.apk
