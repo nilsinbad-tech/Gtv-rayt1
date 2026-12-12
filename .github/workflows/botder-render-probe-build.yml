@@ -1,0 +1,152 @@
+name: BOTDER Vulkan render probe build
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - botder-native-render-audit
+    paths:
+      - native/botder_render_probe.cpp
+      - .github/workflows/botder-render-probe-build.yml
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout BOTDER source
+        uses: actions/checkout@v4
+      - name: Recover and verify exact original APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p input
+          gh release download Gatray --repo "${{ github.repository }}" --pattern "*.apk" --dir input
+          APK="$(find input -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          ACTUAL="$(sha256sum "$APK" | awk '{print $1}')"
+          EXPECTED="f52d736cb9c72b7a00c4d5c89dcd0a71fa6b1a29e73097e9f1aa94e752561b9e"
+          test "$ACTUAL" = "$EXPECTED"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+          echo "$ACTUAL  original.apk" | tee original.sha256
+      - name: Install Android NDK and APK build tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;27.2.12479018'
+      - name: Install APKTool, zipalign, and apksigner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl zipalign apksigner openjdk-17-jre-headless
+          curl -fsSL -o /usr/local/bin/apktool https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scripts/linux/apktool
+          curl -fsSL -o /usr/local/bin/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
+          chmod +x /usr/local/bin/apktool
+          apktool --version
+      - name: Compile ARM64 BOTDER Vulkan shader capture library
+        run: |
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "$TOOLCHAIN/aarch64-linux-android24-clang++"
+          "$TOOLCHAIN/aarch64-linux-android24-clang++" \
+            -std=c++17 -O2 -fPIC -shared -fvisibility=hidden \
+            -Wl,--no-undefined \
+            native/botder_render_probe.cpp \
+            -o libbotder_render.so -llog
+          file libbotder_render.so
+          "$TOOLCHAIN/llvm-readelf" -Ws libbotder_render.so | grep -E 'BOTDERNative_nativeInit|JNI_OnLoad'
+          sha256sum libbotder_render.so
+      - name: Decode original APK and add the native render probe
+        run: |
+          apktool d -f "$APK" -o decoded
+          ACTIVITY="$(find decoded -type f -name 'GTAVNativeActivity.smali' -print -quit)"
+          test -n "$ACTIVITY"
+          PKG="$(dirname "$ACTIVITY")"
+          mkdir -p decoded/lib/arm64-v8a
+          cp libbotder_render.so decoded/lib/arm64-v8a/libbotder_render.so
+          python3 - "$ACTIVITY" "$PKG" <<'PY'
+          import pathlib, sys
+          activity = pathlib.Path(sys.argv[1])
+          pkg = pathlib.Path(sys.argv[2])
+          text = activity.read_text()
+          needle = '    invoke-super {p0, p1}, Landroid/app/NativeActivity;->onCreate(Landroid/os/Bundle;)V'
+          if text.count(needle) != 1:
+              raise SystemExit("Could not identify the unique NativeActivity startup point")
+          text = text.replace(
+              needle,
+              '    invoke-static {p0}, Lcom/thegwchr/fuzzy/BOTDERNative;->install(Landroid/content/Context;)V\n\n' + needle,
+              1
+          )
+          activity.write_text(text)
+          helper = r""".class public final Lcom/thegwchr.fuzzy.BOTDERNative;
+          .super Ljava/lang/Object;
+          .source "BOTDERNative.java"
+
+          .method public static install(Landroid/content/Context;)V
+              .locals 3
+              :try_start_0
+              const-string v0, "botder_render"
+              invoke-static {v0}, Ljava/lang/System;->loadLibrary(Ljava/lang/String;)V
+              const-string v0, "botder_capture"
+              invoke-virtual {p0, v0}, Landroid/content/Context;->getExternalFilesDir(Ljava/lang/String;)Ljava/io/File;
+              move-result-object v0
+              if-eqz v0, :fallback
+              invoke-virtual {v0}, Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
+              move-result-object v1
+              goto :init
+          :fallback
+              invoke-virtual {p0}, Landroid/content/Context;->getFilesDir()Ljava/io/File;
+              move-result-object v0
+              invoke-virtual {v0}, Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
+              move-result-object v1
+          :init
+              invoke-static {v1}, Lcom/thegwchr/fuzzy/BOTDERNative;->nativeInit(Ljava/lang/String;)I
+              move-result v2
+              const-string v0, "BOTDER"
+              const-string v1, "Vulkan shader capture probe initialized"
+              invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+          :try_end_0
+              return-void
+          :catch_0
+              move-exception v0
+              invoke-virtual {v0}, Ljava/lang/Throwable;->printStackTrace()V
+              return-void
+              .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+          .end method
+
+          .method private static native nativeInit(Ljava/lang/String;)I
+          .end method
+          """
+          (pkg / "BOTDERNative.smali").write_text(helper)
+          PY
+          test -s "$PKG/BOTDERNative.smali"
+          grep -q 'BOTDERNative;->install' "$ACTIVITY"
+          grep -q 'nativeInit' "$PKG/BOTDERNative.smali"
+      - name: Rebuild, align, sign, and verify private offline probe APK
+        run: |
+          apktool b decoded -o botder-probe-unsigned.apk
+          keytool -genkeypair -keystore botder-probe.jks -storepass botderprobe -keypass botderprobe -alias botderprobe -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=BOTDER Private Offline Render Probe"
+          zipalign -f 4 botder-probe-unsigned.apk botder-probe-aligned.apk
+          apksigner sign --ks botder-probe.jks --ks-pass pass:botderprobe --key-pass pass:botderprobe --out BOTDER-Render-Probe.apk botder-probe-aligned.apk
+          apksigner verify --verbose --print-certs BOTDER-Render-Probe.apk
+          unzip -t BOTDER-Render-Probe.apk | tail -n 2
+          mkdir original-extracted rebuilt-extracted
+          unzip -q "$APK" -d original-extracted
+          unzip -q BOTDER-Render-Probe.apk -d rebuilt-extracted
+          for f in original-extracted/lib/arm64-v8a/*.so original-extracted/assets/engine/*.bin original-extracted/assets/pipeline-seed.list; do
+            [ -f "$f" ] || continue
+            rel="${f#original-extracted/}"
+            cmp "$f" "rebuilt-extracted/$rel"
+          done
+          test -s rebuilt-extracted/lib/arm64-v8a/libbotder_render.so
+          echo "All original native libraries, engine payloads, and pipeline seed are byte-identical." | tee build-verification.txt
+          echo "BOTDER probe captures runtime SPIR-V modules and Vulkan graphics-pipeline stage mappings." >> build-verification.txt
+          echo "It does not yet modify rendering output; it is the runtime shader identification stage." >> build-verification.txt
+          sha256sum BOTDER-Render-Probe.apk | tee -a build-verification.txt
+      - name: Upload BOTDER render probe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOTDER-Render-Probe
+          path: |
+            BOTDER-Render-Probe.apk
+            original.sha256
+            build-verification.txt
+            libbotder_render.so
+          retention-days: 14
