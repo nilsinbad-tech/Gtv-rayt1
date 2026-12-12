@@ -51,7 +51,13 @@ jobs:
             native/botder_render_probe.cpp \
             -o libbotder_render.so -llog
           file libbotder_render.so
+          "$TOOLCHAIN/llvm-readelf" -d libbotder_render.so | grep NEEDED || true
           "$TOOLCHAIN/llvm-readelf" -Ws libbotder_render.so | grep -E 'BOTDERNative_nativeInit|JNI_OnLoad'
+          if "$TOOLCHAIN/llvm-readelf" -d libbotder_render.so | grep -q 'libc++_shared.so'; then
+            RUNTIME="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+            test -s "$RUNTIME"
+            cp "$RUNTIME" libc++_shared.so
+          fi
           sha256sum libbotder_render.so
       - name: Decode original APK and add the native render probe
         run: |
@@ -61,6 +67,7 @@ jobs:
           PKG="$(dirname "$ACTIVITY")"
           mkdir -p decoded/lib/arm64-v8a
           cp libbotder_render.so decoded/lib/arm64-v8a/libbotder_render.so
+          if [ -f libc++_shared.so ]; then cp libc++_shared.so decoded/lib/arm64-v8a/libc++_shared.so; fi
           python3 - "$ACTIVITY" "$PKG" <<'PY'
           import pathlib, sys
           activity = pathlib.Path(sys.argv[1])
@@ -103,12 +110,12 @@ jobs:
               const-string v1, "Vulkan shader capture probe initialized"
               invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
           :try_end_0
+              .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
               return-void
           :catch_0
               move-exception v0
               invoke-virtual {v0}, Ljava/lang/Throwable;->printStackTrace()V
               return-void
-              .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
           .end method
 
           .method private static native nativeInit(Ljava/lang/String;)I
