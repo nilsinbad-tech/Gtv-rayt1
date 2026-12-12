@@ -61,6 +61,12 @@ jobs:
         run: |
           apktool d -f "$APK" -o decoded
           apktool b decoded -o report/rebuilt-unsigned.apk
+          # Export launcher smali so the next implementation pass can inspect exact methods.
+          mkdir -p report/launcher-smali
+          find decoded -type f -path '*/com/thegwchr/fuzzy/*.smali' -exec cp --parents {} report/launcher-smali/ ;
+          find report/launcher-smali -type f | sort > report/launcher-smali-index.txt
+          test -s report/apk-contents.txt
+          test -s report/launcher-smali-index.txt
           ls -lh "$APK" report/rebuilt-unsigned.apk > report/rebuild-sizes.txt
           sha256sum "$APK" report/rebuilt-unsigned.apk > report/rebuild-sha256.txt
       - name: Upload feasibility report
