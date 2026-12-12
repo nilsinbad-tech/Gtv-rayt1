@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <limits.h>
 #include <cstdint>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
