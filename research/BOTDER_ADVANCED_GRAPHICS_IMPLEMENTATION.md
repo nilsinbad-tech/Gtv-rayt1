@@ -175,3 +175,20 @@ The advanced page therefore must duplicate the visible Custom controls using the
 ## Listener and synchronization behavior verified
 
 `GtaFrontend.OptionRow.step()` changes its displayed index, then invokes its attached listener once. The base `LauncherActivity$44.changed(index)` writes the selected stored value into the existing `launcher` SharedPreferences using `apply()`. Some existing rows have listener wrappers installed by `NSQuality`/`NSOptions` to perform additional visibility or `commandline.txt` side effects. Therefore the advanced page must route a selection through the original row's current listener exactly once, then update the matching original/advanced row indices and call `refresh()`/`setIndex()` for display only. Calling both listeners would risk duplicate side effects. `OptionRow.setIndex()` itself only normalizes the index and refreshes the display; it does not call the listener. This gives a concrete synchronization strategy without a second preference store.
+
+
+## 2026-12-12 launcher trace recovery and listener audit
+
+The launcher trace workflow now completes with APKTool 2.11.1, which supports the APK's DEX 040 files. The earlier run failed because Ubuntu's packaged APKTool 2.7.0 could not decode DEX 040; this was a tooling incompatibility, not APK corruption. Successful run: `49029262169`. Artifact: `BOTDER-Launcher-Settings-Trace` (artifact ID `16640286105`). The downloaded trace confirms the original APK hash remains `f52d736cb9c72b7a00c4d5c89dcd0a71fa6b1a29e73097e9f1aa94e752561b9e`.
+
+Additional verified details from Smali:
+
+- `OptionRow.step()` updates the selected index and then invokes exactly one attached `listener.changed(index)`. `setIndex(index)` only updates the display and does not invoke the listener.
+- The base row listener (`LauncherActivity$44`) writes the mapped value to the launcher's existing `launcher` SharedPreferences.
+- `NSQuality.install()` replaces the quality row's listener with an `NSQuality` wrapper. Its `changed()` performs Super Low state transitions and delegates to the original listener. A mirrored quality row must invoke the current wrapper once, not the base listener directly.
+- `NSOptions.install()` wraps selected custom-only option rows. Its listener can update `commandline.txt` and preference-backed option state; a mirrored row must preserve that wrapper and invoke it once.
+- The Custom LOD row is also wrapped by `LauncherActivity$43`: after delegating to the original save listener, it shows/hides the four PC-distance controls in the original custom panel. An advanced duplicate must additionally update the visibility of its own four corresponding controls.
+- `NSExitButtonInstall.run()` applies `NSOptions`, `NSQuality`, `NSGraphicsRows`, and other Clean Project integrations after the base settings panel exists. The advanced page must be installed after these wrappers have been applied so it mirrors the effective listeners and options.
+- `NSGraphicsRows.install()` adds its own controls into the original settings panel and uses the separate `ns_graphics` preference/bitmask system. Keep these controls separate and untouched unless explicitly mirrored with their original listener behavior.
+
+Implementation implication: do not create advanced copies by calling `LauncherActivity.settingRow()`, because that method also registers each new row in the launcher's global `settingRows` and `settingKeys` collections. Instead, construct presentation-only mirrored rows (or equivalent controls) from the original rows after all installers run, associate each with its original row and preference key, delegate changes through the original row's *current* listener exactly once, then update both displayed indices with `setIndex()`. The advanced LOD wrapper must also synchronize its own PC-distance group visibility. This is a design derived from the actual Smali trace; no APK source has yet been modified.
