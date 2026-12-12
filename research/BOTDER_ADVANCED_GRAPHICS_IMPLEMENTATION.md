@@ -244,3 +244,28 @@ Commit `50c578af0fa02266ce78dbf696cd8ae4a0e2e6b9` added a guarded **BOTDER ADVAN
 A small HIGH-card padding correction was committed afterward as `a0e8bd935aec3c633aac95981ff7f23ed0b0527d`; this later commit has not yet been rebuilt in Actions. Do not treat the earlier artifact as containing that correction.
 
 This is a navigation/UI-shell prototype only. It does not yet duplicate the original graphics controls, synchronize values, or change reflection rendering. Next steps are to rebuild the padding correction, then implement the shared-key mirrored controls in staged groups and verify listener delegation. No device install/gameplay test has been performed.
+
+
+## 2026-12-12 user-approved architecture correction — independent BOTDER settings
+
+This section supersedes the earlier proposal that BOTDER mirror controls read/write the original `launcher` preference keys. The user's explicit requirement is that BOTDER Advanced be a fully independent graphics configuration system.
+
+- The original Clean Project graphics page, its `launcher` SharedPreferences, row listeners, command-line generation, and all original controls remain untouched.
+- BOTDER uses its own SharedPreferences file named `botder_graphics`. It must not read, write, mirror, or synchronize the original `launcher` values.
+- BOTDER may present its own equivalents of display and graphics controls, but those values are BOTDER-owned. A separate adapter must translate only verified BOTDER values into an isolated launch configuration; it must not mutate the original settings store or overwrite the original `commandline.txt` without a reversible, BOTDER-owned mechanism.
+- MEDIUM/HIGH are BOTDER-owned profile selections. The profile choice can be persisted now, but must remain explicitly marked as a saved preference / preview until a verified engine consumer applies it.
+- Existing Clean Project extras under `ns_graphics` remain untouched and are not silently imported into BOTDER.
+- No original option listeners, `OptionRow` wrappers, `settingsArgs()`, or original launcher preference keys may be used as the BOTDER implementation bridge.
+
+### Current implementation slice
+
+Commit `3d9ed816f469eef25634f38213d956973f885260` adds MEDIUM/HIGH profile buttons to the Graphics Lab prototype. Their click listener writes only `reflection_profile` to the BOTDER-specific `botder_graphics` SharedPreferences file. The APK build workflow includes static checks for this storage namespace and for the two profile buttons.
+
+This slice does not yet apply render settings. The next implementation units are:
+1. Add a BOTDER-owned preference model for each advanced control, with defaults and range validation.
+2. Build the complete independent mobile UI (display, performance, texture, shadows, reflections, water, post-processing, and other applicable graphics controls) without touching the original page.
+3. Trace a separate BOTDER launch/configuration handoff that does not modify the original launcher preferences or original configuration files.
+4. Reverse-map reflection variables to actual native consumers/setters before enabling MEDIUM/HIGH render application.
+5. Keep unknown or unsupported controls visibly locked instead of presenting decorative controls as functional.
+
+The original APK release remains the sole build input and must be SHA-256 verified before each rebuild. A BOTDER-signed output is a private offline build; retain the original APK and do not bypass its integrity check.
