@@ -29,6 +29,7 @@ std::mutex g_capture_mutex;
 std::unordered_set<uint64_t> g_seen_shader_hashes;
 std::unordered_map<uint64_t, uint64_t> g_shader_handles;
 uint64_t g_captured_count = 0;
+uint64_t g_total_capture_bytes = 0;
 uint64_t g_pipeline_count = 0;
 
 using CreateShaderModuleFn = PFN_vkCreateShaderModule;
@@ -70,7 +71,8 @@ void append_line(const char* file_name, const std::string& line) {
 }
 
 uint64_t capture_shader_bytes(const VkShaderModuleCreateInfo* info) {
-    if (!info || !info->pCode || info->codeSize < 20 || (info->codeSize & 3u) != 0) {
+    if (!info || !info->pCode || info->codeSize < 20 ||
+        info->codeSize > (4u * 1024u * 1024u) || (info->codeSize & 3u) != 0) {
         return 0;
     }
     if (info->pCode[0] != 0x07230203u) {
@@ -79,9 +81,14 @@ uint64_t capture_shader_bytes(const VkShaderModuleCreateInfo* info) {
 
     const uint64_t hash = fnv1a64(info->pCode, info->codeSize);
     std::lock_guard<std::mutex> lock(g_capture_mutex);
-    if (!g_seen_shader_hashes.insert(hash).second) {
+    if (g_seen_shader_hashes.find(hash) != g_seen_shader_hashes.end()) {
         return hash;
     }
+    if (g_captured_count >= 1024 ||
+        g_total_capture_bytes + info->codeSize > (64ull * 1024ull * 1024ull)) {
+        return 0;
+    }
+    g_seen_shader_hashes.insert(hash);
 
     char file_name[80];
     std::snprintf(file_name, sizeof(file_name), "shader_%016llx.spv",
@@ -104,6 +111,7 @@ uint64_t capture_shader_bytes(const VkShaderModuleCreateInfo* info) {
     }
 
     ++g_captured_count;
+    g_total_capture_bytes += info->codeSize;
     char line[192];
     std::snprintf(line, sizeof(line), "%016llx\t%zu\t%s",
                   static_cast<unsigned long long>(hash), info->codeSize, file_name);
