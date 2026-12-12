@@ -49,7 +49,7 @@ jobs:
             -std=c++17 -O2 -fPIC -shared -fvisibility=hidden \
             -Wl,--no-undefined \
             native/botder_render_probe.cpp \
-            -o libbotder_render.so -llog
+            -o libbotder_render.so -llog -ldl
           file libbotder_render.so
           "$TOOLCHAIN/llvm-readelf" -d libbotder_render.so | grep NEEDED || true
           "$TOOLCHAIN/llvm-readelf" -Ws libbotder_render.so | grep -E 'BOTDERNative_nativeInit|JNI_OnLoad'
@@ -82,7 +82,7 @@ jobs:
               1
           )
           activity.write_text(text)
-          helper = r""".class public final Lcom/thegwchr.fuzzy.BOTDERNative;
+          helper = r""".class public final Lcom/thegwchr/fuzzy/BOTDERNative;
           .super Ljava/lang/Object;
           .source "BOTDERNative.java"
 
