@@ -42,19 +42,18 @@ jobs:
               raise SystemExit('Accessor already exists; refusing duplicate insertion')
           method = """
           .method optionsCopy()[Ljava/lang/String;
-              .locals 1
+              .locals 2
               iget-object v0, p0, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;->options:[Ljava/lang/String;
-              invoke-virtual {v0}, [Ljava/lang/String;->clone()Ljava/lang/Object;
+              array-length v1, v0
+              invoke-static {v0, v1}, Ljava/util/Arrays;->copyOf([Ljava/lang/Object;I)[Ljava/lang/Object;
               move-result-object v0
               check-cast v0, [Ljava/lang/String;
               return-object v0
           .end method
 
           """
-          pos = s.rfind('.end class')
-          if pos < 0:
-              raise SystemExit('Could not locate class terminator')
-          p.write_text(s[:pos] + method + s[pos:])
+          # Smali class files end after their last .end method; there is no .end class directive.
+          p.write_text(s.rstrip() + "\\n\\n" + method.strip() + "\\n")
           PY
           grep -q 'optionsCopy' "$ROW"
       - name: Rebuild, align and sign private offline checkpoint
