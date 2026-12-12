@@ -95,7 +95,7 @@ jobs:
       - name: Export original launcher row implementation for BOTDER sync audit
         run: |
           mkdir -p launcher-audit
-          find decoded -type f \( -name 'GtaFrontend$OptionRow.smali' -o -name 'NSOptions.smali' -o -name 'NSQuality.smali' -o -name 'LauncherActivity$43.smali' -o -name 'LauncherActivity$44.smali' -o -name 'NSLowMemory.smali' \) -print -exec cp --parents {} launcher-audit/ \\;
+          while IFS= read -r f; do cp --parents "$f" launcher-audit/; done < <(find decoded -type f \( -name 'GtaFrontend$OptionRow.smali' -o -name 'NSOptions.smali' -o -name 'NSQuality.smali' -o -name 'LauncherActivity$43.smali' -o -name 'LauncherActivity$44.smali' -o -name 'NSLowMemory.smali' \))
           test -n "$(find launcher-audit -type f -name '*.smali' -print -quit)"
           zip -qr BOTDER-Launcher-Sync-Audit.zip launcher-audit
       - name: Upload original launcher sync audit
