@@ -28,69 +28,26 @@ jobs:
           curl -fsSL -o /usr/local/bin/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
           chmod +x /usr/local/bin/apktool
           apktool --version
-      - name: Decode original APK and add safe launcher bridge accessors
+      - name: Decode untouched APK and add only BOTDER entry accessor
         run: |
           apktool d -f "$APK" -o decoded
-          ROW="$(find decoded -type f -name 'GtaFrontend\$OptionRow.smali' -print -quit)"
           ACTIVITY="$(find decoded -type f -name 'LauncherActivity.smali' -print -quit)"
-          test -n "$ROW"
           test -n "$ACTIVITY"
-          python3 - "$ROW" "$ACTIVITY" <<'PY'
+          python3 - "$ACTIVITY" <<'PY'
           import pathlib, sys
-          row = pathlib.Path(sys.argv[1])
-          s = row.read_text()
-          marker = '.method optionsCopy()[Ljava/lang/String;'
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          marker = '.method botderSettingsPanel()Landroid/view/View;'
           if marker not in s:
               method = """
-          .method optionsCopy()[Ljava/lang/String;
-              .locals 2
-              iget-object v0, p0, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;->options:[Ljava/lang/String;
-              array-length v1, v0
-              invoke-static {v0, v1}, Ljava/util/Arrays;->copyOf([Ljava/lang/Object;I)[Ljava/lang/Object;
-              move-result-object v0
-              check-cast v0, [Ljava/lang/String;
-              return-object v0
-          .end method
-          """
-              row.write_text(s.rstrip() + "\n\n" + method.strip() + "\n")
-          activity = pathlib.Path(sys.argv[2])
-          a = activity.read_text()
-          additions = [
-          ('.method botderRowsSnapshot()Ljava/util/List;', """
-          .method botderRowsSnapshot()Ljava/util/List;
-              .locals 2
-              new-instance v0, Ljava/util/ArrayList;
-              iget-object v1, p0, Lcom/thegwchr/fuzzy/LauncherActivity;->settingRows:Ljava/util/List;
-              invoke-direct {v0, v1}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V
-              return-object v0
-          .end method
-          """),
-          ('.method botderKeyForRow(Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;)Ljava/lang/String;', """
-          .method botderKeyForRow(Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;)Ljava/lang/String;
-              .locals 1
-              iget-object v0, p0, Lcom/thegwchr/fuzzy/LauncherActivity;->settingKeys:Ljava/util/Map;
-              invoke-interface {v0, p1}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
-              move-result-object v0
-              check-cast v0, Ljava/lang/String;
-              return-object v0
-          .end method
-          """),
-          ('.method botderSettingsPanel()Landroid/view/View;', """
           .method botderSettingsPanel()Landroid/view/View;
               .locals 1
               iget-object v0, p0, Lcom/thegwchr/fuzzy/LauncherActivity;->settingsPanel:Landroid/view/View;
               return-object v0
           .end method
-          """)
-          ]
-          for marker, method in additions:
-              if marker not in a:
-                  a = a.rstrip() + "\n\n" + method.strip() + "\n"
-          activity.write_text(a)
+          """
+              p.write_text(s.rstrip() + "\n\n" + method.strip() + "\n")
           PY
-          grep -q 'optionsCopy' "$ROW"
-          grep -q 'botderRowsSnapshot' "$ACTIVITY"
-          grep -q 'botderKeyForRow' "$ACTIVITY"
           grep -q 'botderSettingsPanel' "$ACTIVITY"
       - name: Export original launcher row implementation for BOTDER sync audit
         run: |
@@ -268,135 +225,12 @@ jobs:
           PY
           test -s "$PKG/BOTDERAdvanced.smali"
           test -s "$PKG/BOTDERAdvanced\$1.smali"
-      - name: Add synchronized mirrors of original graphics controls
+      - name: Verify BOTDER panel has no original-option listeners
         run: |
-          PKG="$(find decoded -type f -name 'BOTDERAdvanced.smali' -print -quit)"
-          test -n "$PKG"
-          python3 - "$PKG" <<'PY'
-          import pathlib, sys
-          helper = pathlib.Path(sys.argv[1])
-          s = helper.read_text()
-          marker = '.method static show(Lcom/thegwchr/fuzzy/LauncherActivity;)V'
-          if marker not in s:
-              raise SystemExit('BOTDER show method not found')
-          method = r"""
-          .method static addMirrors(Lcom/thegwchr/fuzzy/LauncherActivity;Landroid/widget/LinearLayout;)V
-              .locals 8
-              invoke-virtual {p0}, Lcom/thegwchr/fuzzy/LauncherActivity;->botderRowsSnapshot()Ljava/util/List;
-              move-result-object v0
-              invoke-interface {v0}, Ljava/util/List;->iterator()Ljava/util/Iterator;
-              move-result-object v1
-          :loop
-              invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
-              move-result v2
-              if-eqz v2, :done
-              invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
-              move-result-object v2
-              instance-of v3, v2, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;
-              if-eqz v3, :loop
-              check-cast v2, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;
-              invoke-virtual {p0, v2}, Lcom/thegwchr/fuzzy/LauncherActivity;->botderKeyForRow(Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;)Ljava/lang/String;
-              move-result-object v3
-              if-eqz v3, :loop
-              invoke-virtual {v2}, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;->optionsCopy()[Ljava/lang/String;
-              move-result-object v4
-              array-length v5, v4
-              const/4 v6, 0x2
-              if-lt v5, v6, :loop
-              new-instance v5, Landroid/widget/TextView;
-              invoke-direct {v5, p0}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V
-              invoke-static {v2, v3, v4}, Lcom/thegwchr/fuzzy/BOTDERAdvanced;->formatMirror(Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;
-              move-result-object v6
-              invoke-virtual {v5, v6}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
-              const/high16 v6, 0x41500000
-              invoke-virtual {v5, v6}, Landroid/widget/TextView;->setTextSize(F)V
-              const v6, -0x1
-              invoke-virtual {v5, v6}, Landroid/widget/TextView;->setTextColor(I)V
-              const/16 v6, 0x10
-              invoke-virtual {v5, v6, v6, v6, v6}, Landroid/widget/TextView;->setPadding(IIII)V
-              const v6, 0xff123047
-              invoke-virtual {v5, v6}, Landroid/view/View;->setBackgroundColor(I)V
-              new-instance v6, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;
-              invoke-direct {v6, v2, v3, v4, v5}, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;-><init>(Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;Ljava/lang/String;[Ljava/lang/String;Landroid/widget/TextView;)V
-              invoke-virtual {v5, v6}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
-              new-instance v6, Landroid/widget/LinearLayout$LayoutParams;
-              const/4 v7, -0x1
-              const/4 v3, -0x2
-              invoke-direct {v6, v7, v3}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
-              invoke-virtual {p1, v5, v6}, Landroid/view/ViewGroup;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
-              goto :loop
-          :done
-              return-void
-          .end method
-
-          .method static formatMirror(Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;
-              .locals 3
-              invoke-virtual {p0}, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;->index()I
-              move-result v0
-              new-instance v1, Ljava/lang/StringBuilder;
-              invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
-              invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-              const-string v2, "  •  "
-              invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-              aget-object v0, p2, v0
-              invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-              const-string v0, "   ›"
-              invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-              invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-              move-result-object v0
-              return-object v0
-          .end method
-          """
-          s = s.replace(marker, method + "\n" + marker, 1)
-          needle = '              new-instance v1, Landroid/app/AlertDialog$Builder;'
-          call = '              invoke-static {p0, v0}, Lcom/thegwchr/fuzzy/BOTDERAdvanced;->addMirrors(Lcom/thegwchr/fuzzy/LauncherActivity;Landroid/widget/LinearLayout;)V\n' + needle
-          if needle not in s:
-              raise SystemExit('Dialog builder insertion point missing')
-          s = s.replace(needle, call, 1)
-          helper.write_text(s)
-          listener = r""".class public final Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;
-          .super Ljava/lang/Object;
-          .source "BOTDERAdvanced.java"
-          .implements Landroid/view/View$OnClickListener;
-          .field private final row:Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;
-          .field private final key:Ljava/lang/String;
-          .field private final options:[Ljava/lang/String;
-          .field private final label:Landroid/widget/TextView;
-          .method public constructor <init>(Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;Ljava/lang/String;[Ljava/lang/String;Landroid/widget/TextView;)V
-              .locals 0
-              invoke-direct {p0}, Ljava/lang/Object;-><init>()V
-              iput-object p1, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->row:Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;
-              iput-object p2, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->key:Ljava/lang/String;
-              iput-object p3, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->options:[Ljava/lang/String;
-              iput-object p4, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->label:Landroid/widget/TextView;
-              return-void
-          .end method
-          .method public onClick(Landroid/view/View;)V
-              .locals 4
-              iget-object v0, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->row:Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;
-              invoke-virtual {v0}, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;->index()I
-              move-result v1
-              add-int/lit8 v1, v1, 0x1
-              invoke-virtual {v0, v1}, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;->setIndex(I)V
-              iget-object v1, v0, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;->listener:Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow$Listener;
-              if-eqz v1, :refresh
-              invoke-virtual {v0}, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;->index()I
-              move-result v2
-              invoke-interface {v1, v2}, Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow$Listener;->changed(I)V
-          :refresh
-              iget-object v1, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->label:Landroid/widget/TextView;
-              iget-object v2, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->key:Ljava/lang/String;
-              iget-object v3, p0, Lcom/thegwchr/fuzzy/BOTDERAdvanced$2;->options:[Ljava/lang/String;
-              invoke-static {v0, v2, v3}, Lcom/thegwchr/fuzzy/BOTDERAdvanced;->formatMirror(Lcom/thegwchr/fuzzy/GtaFrontend$OptionRow;Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;
-              move-result-object v2
-              invoke-virtual {v1, v2}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
-              return-void
-          .end method
-          """
-          (helper.parent / "BOTDERAdvanced$2.smali").write_text(listener)
-          PY
-          grep -q 'addMirrors' "$(find decoded -type f -name 'BOTDERAdvanced.smali' -print -quit)"
-          test -s "$(find decoded -type f -name 'BOTDERAdvanced\$2.smali' -print -quit)"
+          ADV="$(find decoded -type f -name 'BOTDERAdvanced.smali' -print -quit)"
+          test -n "$ADV"
+          ! grep -q 'addMirrors\|OptionRow;->setIndex\|OptionRow$Listener;->changed' "$ADV"
+          ! find decoded -type f -name 'BOTDERAdvanced$2.smali' -print -quit | grep -q .
       - name: Rebuild, align and sign private offline checkpoint
         run: |
           apktool b decoded -o botder-bridge-unsigned.apk
