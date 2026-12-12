@@ -235,7 +235,7 @@ jobs:
               invoke-virtual {v1, v2}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
               invoke-virtual {v0, v1}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
           """
-          anchor = "              new-instance v1, Landroid/app/AlertDialog$Builder;"
+          anchor = "new-instance v1, Landroid/app/AlertDialog$Builder;"
           if anchor not in helper:
               raise SystemExit("Could not locate Graphics Lab dialog anchor")
           helper = helper.replace(anchor, profile_buttons + "\\n" + anchor, 1)
