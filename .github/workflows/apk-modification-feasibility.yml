@@ -23,11 +23,14 @@ jobs:
           test -n "$APK"
           echo "APK=$APK" >> "$GITHUB_ENV"
           sha256sum "$APK"
-      - name: Install Android build tools and apktool
+      - name: Install Android build tools and current apktool
         run: |
           sudo apt-get update
-          sudo apt-get install -y apktool
-          echo "y" | sudo sdkmanager --install "build-tools;35.0.0" "platform-tools" || true
+          sudo apt-get install -y curl
+          curl -fsSL -o /usr/local/bin/apktool https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scripts/linux/apktool
+          curl -fsSL -o /usr/local/bin/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
+          chmod +x /usr/local/bin/apktool
+          sdkmanager --install "build-tools;35.0.0" "platform-tools"
           find "$ANDROID_HOME/build-tools" -name apksigner -type f | head -n 1
       - name: Inspect package, DEX and signing certificate
         run: |
