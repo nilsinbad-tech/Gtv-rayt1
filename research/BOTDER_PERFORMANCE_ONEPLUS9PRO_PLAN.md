@@ -64,3 +64,22 @@ Produce separate test builds for 1.61 and 1.73 if engine-specific changes are ne
 - No target-device frame-time telemetry has yet been supplied in this workstream.
 - No performance optimization has yet been implemented or validated.
 - This plan intentionally starts with identifying the true current APK and measuring the baseline, not by blindly changing graphics settings.
+
+
+## User clarification — one APK with dual engine payloads (2026-12-13)
+
+The user has one installed application/APK. That single APK contains or can select either engine payload (1.61 or 1.73); do not treat this as two separate user-facing APK products. Performance work should preserve one APK/package and follow the engine-selection path at runtime. If engine-specific binary changes are eventually necessary, keep them isolated behind the existing engine selection inside the same APK rather than asking the user to maintain two apps.
+
+## Current work checkpoint
+- Confirmed launcher FPS target is serialized as -androidFpsTarget; a launcher option does not prove native frame pacing accepts or sustains the value.
+- Confirmed worker scheduler choices AUTO/5/4 map to -numTaskSchedulers only for explicit values. Treat these as controlled test variables; do not force a value without frame-time/thermal evidence.
+- Excluded Low Memory mode because it disables/reduces HD assets and visual effects, contrary to the user's requirement.
+- The safe inert Render Probe source currently present on this branch does not hook Vulkan or alter rendering. The earlier Vulkan-capture probe build recorded in the prior audit is a separate diagnostic artifact and was associated with SIGBUS reports; do not use its performance as a baseline or repeat its invasive hook approach without fixing the alignment/memory-safety issue.
+- No valid before/after FPS comparison can be claimed without on-device telemetry from the user's actual installed APK. The exact modified APK used in the earlier crash episode has not yet been hash-identified in this performance branch.
+
+## Immediate next engineering actions
+1. Reconcile the exact historical diagnostic APK hash and crash logs with the current safe/inert probe source; do not conflate the two probe builds.
+2. Trace -androidFpsTarget through both engine payloads in the one APK and establish accepted values and frame-pacing behavior.
+3. Add a non-invasive performance telemetry path (frame-time sampling and system counters where Android exposes them) or use existing supported Android/Adreno profiling; avoid Vulkan pointer interception.
+4. Benchmark AUTO/5/4 under identical scenes and unchanged graphics settings, recording sustained clocks and temperature to separate CPU scheduling from thermal throttling.
+5. Only then implement the first reversible optimization, rebuild one APK, and validate install/launch/gameplay on the OnePlus 9 Pro.
