@@ -240,3 +240,20 @@ The two prerequisites for a safe first prototype remain:
 2. Trace the vehicle-paint material from `vehicle_paint1` through shader/pipeline creation to its actual descriptor or uniform binding. Only then can a native reflection enhancement be added without turning the body paint into chrome or affecting unrelated materials.
 
 No engine code has been hooked, no visualsettings values have been changed, no shader has been patched, and no graphics APK has been built. This audit intentionally stops short of an unsafe speculative patch.
+
+
+## Confirmed device-open call in both engine versions
+
+A follow-up comparison corrected the previous uncertainty about the exact boundary. The call chain is now directly visible in both engine builds:
+
+- e161: the path-to-stream wrapper at `0x27b6220` calls the device lookup routine at `0x27bd168` with the virtual path and mode `0`. If a device is returned, it calls that device's vtable entry at byte offset `0x30`, passing the original path. The returned pointer is then treated as the stream and passed onward to the parser.
+- e173: the equivalent wrapper is `0x27d435c`, and its device lookup target is `0x27db2a4`. It performs the same device-vtable call at byte offset `0x30` with the virtual path, then returns the resulting stream.
+- In both versions, the parser later reads from the stream through vtable byte offset `0x128` and releases it through the observed cleanup calls at `0x88` and `0x68`.
+
+This is now a concrete cross-version interception candidate: the device's open-like virtual call at slot `0x30` is where the virtual path becomes a stream. The remaining ABI questions are the concrete device class, the stream implementation returned by the original open, and the exact ownership/refcount contract. Those must be resolved before replacing the stream; simply fabricating a C++ object with guessed vtable methods is unsafe.
+
+The existing OpenIV libc redirection still cannot be assumed to replace the RPF member automatically. It may be useful only if the concrete device's open implementation is shown to pass through the intercepted libc file functions.
+
+## Current readiness
+
+The file-input path is narrowed to a specific virtual method boundary in both e161 and e173. The graphics/material path remains the larger blocker: vehicle paint material metadata and dynamic reflection targets are independently present, but a direct vehicle-paint shader descriptor/uniform link has not yet been demonstrated. No speculative runtime patch has been committed.
