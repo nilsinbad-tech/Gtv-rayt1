@@ -296,3 +296,19 @@ This comparison does not identify the Android concrete class; it tightens the re
 ### Updated implementation gate
 
 Do not hook vtable slot `0x30` yet. First establish whether the lookup returns a `fiDevice`, a stream factory, or another adapter; map the exact vtable and method in both e161/e173; then follow the returned value into the parser's read and release calls. If the Android object is a normal `fiDevice`-style device, a safer design may be to substitute at a higher-level path resolver or provide a compatible device/file handle, rather than fabricate the parser's apparent stream object.
+
+
+## Vehicle-paint shader reference cross-check — actionable material model, not Android proof
+
+Public GTA V shader documentation provides a useful reference model for interpreting the Android engine's RTMA findings:
+
+- Sollumz documents `vehicle_paint1` as the common vehicle-paint shader with Diffuse, Dirt, and Specular inputs; UV0 carries Diffuse/Specular and UV1 carries Dirt. The `vehicle_paint1_enveff` variant adds snow samplers while retaining the same paint/specular inputs.
+- Adrian Courrèges' GTA V graphics study describes the specular buffer as carrying specular intensity (red), glossiness/smoothness (green), and Fresnel intensity (blue). This is consistent with treating paint colour (diffuse) separately from specular response.
+- The public shader reference also distinguishes the paint shader from glass and generic metal families, supporting the requirement that a paint enhancement must be scoped to the paint pipeline rather than applied as a global material multiplier.
+
+These references give us a grounded material hypothesis for the desired result: preserve the diffuse pigment and tune only the paint's specular/gloss/Fresnel response, while separately confirming whether this Android port's paint shader receives a live environment map. They do not establish that the Android 1.61/1.73 payloads use identical shader bytecode, bindings, channel semantics, or runtime constants. The Android shader descriptor/uniform path is still untraced, so no shader or material values should be patched from these references alone.
+
+References:
+- Sollumz, Vehicle Shaders: https://docs.sollumz.org/documentation/fragments.yft/vehicle-shaders
+- Adrian Courrèges, GTA V Graphics Study: https://www.adriancourreges.com/blog/2015/11/02/gta-v-graphics-study/
+- CitizenFX RAGE device interface: https://github.com/citizenfx/fivem/tree/master/code/components/rage-device-five
