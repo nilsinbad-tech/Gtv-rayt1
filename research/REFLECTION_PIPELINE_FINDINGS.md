@@ -173,3 +173,21 @@ Inside that helper, the code:
 This is consistent with the already-confirmed loaded key/value table consumed by `CTimeCycle::ApplyLodScaleModifiers`. It narrows the remaining APK-only override investigation to the helper's input acquisition: identify the object/interface passed by the caller and the virtual method that obtains the file bytes for the supplied virtual path. The helper's parsing behavior alone does not identify whether those bytes came directly from an RPF stream, a VFS cache, or an earlier mounted-file layer.
 
 No hook is installed and no original file is changed. The corresponding e173 loader must still be compared before treating offsets as portable across engine versions.
+
+
+## Input acquisition traced to the engine file-stream interface (e161)
+
+The original e161 ELF was extracted from the compile-test APK and disassembled locally. This adds a more specific result than the previous parser-level trace:
+
+- The call site at `0x1fa866c`–`0x1fa8684` passes the timecycle key/value object and the literal `commoncrc:/data/visualsettings.dat` to the helper at `0x1fa81bc`.
+- The helper prepares a path/device lookup through internal engine file/asset-manager routines, then obtains a stream-like object for the resolved path.
+- In the read path, the helper passes the destination buffer and requested byte count to a virtual method at vtable offset `0x128`; it then advances its byte cursor using the returned count. It subsequently invokes additional virtual methods at offsets `0x88` and `0x68` for stream cleanup/release.
+- The bytes read through this stream are then tokenized into name/value pairs, hashed with `rage::atStringHash`, and numeric values are converted with `atof` before insertion into the timecycle key/value table.
+
+This establishes the practical interception boundary more clearly: the DAT enters the parser through the engine's file-stream abstraction after virtual-path resolution. It is not a direct libc `fopen` of the RPF member, and the existing OpenIV `mods/%s` OS-path redirection is not yet proven to cover it.
+
+### Implementation implication
+
+The least invasive candidate is now to intercept the file-stream/open result for this one exact virtual path (or the immediately upstream path-to-stream resolver), and serve an APK-bundled replacement stream while delegating every other path unchanged. The exact class/vtable identity and the safest hook location still need confirmation; do not patch vtable offsets based only on this call-site observation. Compare the equivalent e173 path before implementation and validate initialization timing.
+
+No hook, DAT replacement, shader change, or rendering modification has been applied. This remains static disassembly evidence, not an in-game test.
