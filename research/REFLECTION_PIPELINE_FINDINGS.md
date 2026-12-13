@@ -191,3 +191,16 @@ This establishes the practical interception boundary more clearly: the DAT enter
 The least invasive candidate is now to intercept the file-stream/open result for this one exact virtual path (or the immediately upstream path-to-stream resolver), and serve an APK-bundled replacement stream while delegating every other path unchanged. The exact class/vtable identity and the safest hook location still need confirmation; do not patch vtable offsets based only on this call-site observation. Compare the equivalent e173 path before implementation and validate initialization timing.
 
 No hook, DAT replacement, shader change, or rendering modification has been applied. This remains static disassembly evidence, not an in-game test.
+
+
+## Cross-version confirmation of the visualsettings stream path (e173)
+
+The e173 payload from the same compile-test APK was extracted and disassembled independently. It reproduces the e161 control flow:
+
+- e173 call site: `0x1fc5328`–`0x1fc5348`; it passes the timecycle table object and `commoncrc:/data/visualsettings.dat` to the helper at `0x1fc4e80`.
+- The helper again resolves the virtual path through the engine's file/asset path layer, obtains a stream object, reads bytes through the stream's virtual read slot at offset `0x128`, and performs the same key/value parsing.
+- The parser and call sequence are structurally equivalent to e161, with the expected address relocation between engine versions.
+
+This means the stream-based override design is not specific to e161. However, identical virtual slot numbers do not prove identical concrete stream classes or safe hook ABI. Before implementing, identify the stream object type/vtable returned by the resolver in both builds and establish a hook point that can substitute only this one DAT while preserving all normal engine reads.
+
+The bridge compile-test APK downloaded for analysis is a private offline checkpoint with a newly generated signing key; it is not the user's installable original-signed APK and must not be presented as the graphics deliverable.
