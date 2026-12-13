@@ -82,3 +82,9 @@ Three 144-pool XML files were compared:
 - Static inspection does not prove that the benchmark results file contains usable per-pass raw frame-time data; verify the output format and code path before relying on it.
 - The earlier safe/inert BOTDER-Render-Probe should be treated as diagnostic-only; do not describe it as a validated shader/pipeline capture tool or optimized build.
 - No modification or rebuild of the supplied APK has been made in this audit.
+
+
+### Additional native-code verification
+- Disassembly of representative `libfzvulkan.so` entry points shows the exported Vulkan functions load a function pointer from an internal dispatch table and branch to it; when no pointer is available, they branch to an error/fallback path.
+- This is a Vulkan forwarding/dispatch layer. It does not, by itself, transform shaders, cache pipelines, reduce draw calls, or prove frame-time improvements.
+- The library also exposes Adreno Tools memory/turbo helper functions. Their presence alone does not establish that the game enables a beneficial mode on the OnePlus 9 Pro; changing turbo behavior without thermal measurements could worsen sustained performance.
