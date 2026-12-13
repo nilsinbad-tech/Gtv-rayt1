@@ -38,6 +38,8 @@ A static audit of the launcher classes bundled with the original APK found the p
 
 The low-memory preset also contains other graphics keys, but that does not establish that these names are live engine console variables in this Android port. Do not force `gfx_reflections=1` or invent `REFLECTION_QUALITY` command-line arguments: no supported consumer has been demonstrated.
 
+A second static pass over both original engine payloads found concrete configuration/resource paths: `user:/ns_gameconfig.xml`, `common:/data/gameconfig.xml`, and `commoncrc:/data/visualsettings.dat`. Both engine versions also reference `commandline.txt`, `shader-cache`, `common.rpf`, `update/update.rpf`, and `update/update2.rpf`. The strongest next target is to inspect the game's actual `ns_gameconfig.xml` and `visualsettings.dat` content and determine whether the reflection identifiers are consumed there. These path strings prove that the engine knows those paths, not that a particular reflection key is valid in either file.
+
 This narrows the next investigation: trace the engine's actual configuration-file and RPF loading path, then determine where the native reflection identifiers are read. The original launcher additions are not copied or repurposed.
 
 ## What the findings establish — and what they do not
