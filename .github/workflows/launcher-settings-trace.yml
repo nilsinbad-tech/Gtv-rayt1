@@ -21,7 +21,10 @@ jobs:
           APK="$(find input -maxdepth 1 -name "*.apk" -print -quit)"
           test -n "$APK"
           echo "APK=$APK" >> "$GITHUB_ENV"
-          sha256sum "$APK"
+          ACTUAL="$(sha256sum "$APK" | awk '{print $1}')"
+          EXPECTED="f52d736cb9c72b7a00c4d5c89dcd0a71fa6b1a29e73097e9f1aa94e752561b9e"
+          test "$ACTUAL" = "$EXPECTED"
+          echo "$ACTUAL  original.apk" | tee original.sha256
       - name: Install current APKTool (DEX 040 support)
         run: |
           sudo apt-get update
@@ -39,7 +42,8 @@ jobs:
             [ -f "$f" ] && cp "$f" "trace/classes/$(basename "$f")"
           done < trace/classes.txt
           grep -RniE 'CLEO|cleos|DEBUG_SCRIPT_MODE|androidUseDebugScripts|commandline|nativeSet|native.*Vehicle|SET_VEHICLE_ENVEFF_SCALE|enveff|trainer|script' decoded/smali* > trace/script-and-native-bridge-hits.txt || true
-          grep -RniE 'resolution|fpsTarget|vsync|gfx_|textureQuality|quality|e173|e161|SharedPreferences|nativeSet|set.*Graphics|graphics|update2?\\.rpf|shader-cache|pipeline|game data|GameFolders|LocalGameData|Android/data|obb|externalStorage' decoded/smali* > trace/settings-dataflow-hits.txt || true
+          grep -RniE 'resolution|fpsTarget|vsync|gfx_|textureQuality|quality|e173|e161|SharedPreferences|nativeSet|set.*Graphics|graphics|update2?\\.rpf|shader-cache|pipeline|game data|GameFolders|LocalGameData|Android/data|obb|externalStorage|REFLECTION_QUALITY|reflectionQuality|ReflectionQuality|reflectionMSAA|ReflectionMSAA|reflectionBlur|reflection_hdr_mult|NSGraphics|NSQuality' decoded/smali* > trace/settings-dataflow-hits.txt || true
+          grep -RniE 'gfx_reflections|REFLECTION_QUALITY|reflectionQuality|ReflectionQuality|reflectionMSAA|ReflectionMSAA|reflectionBlur|reflection_hdr_mult|NSGraphics|NSQuality' decoded/smali* > trace/reflection-settings-map.txt || true
           {
             echo "# BOTDER script/native bridge trace"
             echo
@@ -57,6 +61,12 @@ jobs:
             echo
             echo "Graphics settings hits:"
             cat trace/settings-dataflow-hits.txt
+            echo
+            echo "Reflection settings map:"
+            cat trace/reflection-settings-map.txt
+            echo
+            echo "Verified original APK hash:"
+            cat original.sha256
           } > trace/REPORT.md
       - name: Upload trace
         uses: actions/upload-artifact@v4
