@@ -281,3 +281,18 @@ This is stronger than confirming a lookup: the configured multiplier actively sc
 A further static inventory of the e161 ELF's RTTI name strings found the engine's file-device class family: `rage::fiDevice`, `fiDeviceRelative`, `fiDeviceCrc`, `fiDeviceLocal`, `fiDeviceMemory`, `fiDeviceCount`, and `fiDeviceGrowBuffer`. This narrows the likely class family involved in virtual-path resolution, and the `commoncrc:/` prefix makes the CRC device family a relevant candidate to investigate.
 
 However, the static image does not expose the live registered device instances in the global device registry. The presence of the RTTI names does not prove which concrete instance handles `commoncrc:/data/visualsettings.dat`, nor does it identify the stream class returned by its open method. The vtable slot observations (device open-like slot `0x30`, stream read slot `0x128`, cleanup slots `0x88` and `0x68`) remain call-site evidence only. No hook or replacement stream should be built until the registered device, returned stream vtable, and ownership contract are established in both e161 and e173.
+
+
+## External RAGE interface cross-check — do not equate the observed slot with fiDevice::Open
+
+A comparison against the public CitizenFX/FiveM RAGE device interface provides an important ABI caution:
+
+- The public `rage::fiDevice` interface declares `Open(const char*, bool)` as an early virtual method, followed by bulk-open, create, read, seek, close, and metadata methods. In that interface, byte offset `0x30` would not be the `Open` method; it falls later in the vtable sequence.
+- The public implementation obtains devices through `fiDevice::GetDevice(path, allowRoot)`, and mounted RPFs are represented as devices. The public source also shows ordinary file access as a device handle followed by separate `Read` and `Close` calls, rather than necessarily returning a heap-allocated stream object.
+- The Android engine's previously observed call at device-object vtable byte offset `0x30` therefore cannot safely be labelled `fiDevice::Open` based only on the argument being a path. The Android class may have a different interface, an adapter/wrapper object, or the call may target a different virtual interface entirely.
+
+This comparison does not identify the Android concrete class; it tightens the requirement. Before hooking, the Android lookup result's actual vtable must be mapped from its registered object and its target function disassembled. The function signature, return type, and ownership must be derived from the Android caller/callee dataflow, not borrowed from desktop RAGE/FiveM headers. The earlier phrase “open-like virtual call” remains a candidate description only, not a confirmed `fiDevice::Open` identification.
+
+### Updated implementation gate
+
+Do not hook vtable slot `0x30` yet. First establish whether the lookup returns a `fiDevice`, a stream factory, or another adapter; map the exact vtable and method in both e161/e173; then follow the returned value into the parser's read and release calls. If the Android object is a normal `fiDevice`-style device, a safer design may be to substitute at a higher-level path resolver or provide a compatible device/file handle, rather than fabricate the parser's apparent stream object.
