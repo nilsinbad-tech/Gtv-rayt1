@@ -204,3 +204,39 @@ The e173 payload from the same compile-test APK was extracted and disassembled i
 This means the stream-based override design is not specific to e161. However, identical virtual slot numbers do not prove identical concrete stream classes or safe hook ABI. Before implementing, identify the stream object type/vtable returned by the resolver in both builds and establish a hook point that can substitute only this one DAT while preserving all normal engine reads.
 
 The bridge compile-test APK downloaded for analysis is a private offline checkpoint with a newly generated signing key; it is not the user's installable original-signed APK and must not be presented as the graphics deliverable.
+
+
+## Deeper stream boundary and material/render separation audit
+
+### visualsettings input: concrete stream boundary
+
+The parser path was re-examined from the e161 call site instead of assuming that the earlier helper address itself was the final device resolver.
+
+- At `0x1fa8238`–`0x1fa8244`, the engine prepares a path buffer and calls its path-formatting helper.
+- At `0x1fa8240`, it passes the resulting path to the internal routine at `0x27b6220`.
+- That routine calls `0x27bd168` with the path and a zero-valued mode argument, then returns the resulting stream-like object to the timecycle parser.
+- The parser consumes the returned object as an interface: it invokes the virtual read slot at vtable byte offset `0x128`, advances its cursor by the returned byte count, and invokes virtual cleanup/release slots at `0x88` and `0x68`.
+- The parser then tokenizes the bytes and inserts hashed name/value pairs into the timecycle table.
+
+This narrows the potential substitution boundary to the path-to-stream operation at `0x27b6220` / its callee `0x27bd168`. It does **not** yet identify the concrete device implementation or establish the exact C++ ABI and ownership rules for a replacement stream. Do not install a hook at either address until the concrete returned stream class, vtable, reference lifetime, and e173 equivalence are verified. A custom stream object with guessed vtable entries would risk a startup crash.
+
+### vehicle material and reflection resources: what is proven
+
+- The RTMA material-reaction parser contains a lookup for the material name `vehicle_paint1` and parses material texture attributes including `SpecularTex`; the `ReflectionTex` resource name also exists in the engine's material/render-target vocabulary.
+- The engine has a distinct render-target allocation routine, `CRenderTargets::AllocateRenderTargets`, and distinct reflection phases for general, mirror, and water reflections. It also contains the dynamic reflection-map slots `DL_REFLECTION_MAP_0` through `DL_REFLECTION_MAP_5`.
+- The water-specific `ReflectionTex2` path is used in `Water::UpdateDynamicGPU`; this is not evidence that vehicle paint samples the same texture.
+- The material parser's recognition of `vehicle_paint1` and `SpecularTex` is a material-metadata path. Static evidence gathered so far does not prove that the vehicle-paint shader samples the dynamic reflection targets, nor reveal a verified shader constant/descriptor binding that can safely increase vehicle reflection independently of diffuse paint colour.
+- `misc.CrossPMultiplier.GlobalEnvironmentReflection` is confirmed to be loaded into the timecycle table and used in timecycle calculation. Its name and use do not prove that it is the vehicle-paint reflection-strength control. It must not be treated as a car-paint mirror slider without a shader-level dataflow proof.
+
+### e173 cross-version status
+
+The e173 engine independently contains the corresponding `CTimeCycle::ApplyLodScaleModifiers`, `CRenderTargets::AllocateRenderTargets`, `Water::UpdateDynamicGPU`, and RTMA parser routines, with relocated addresses and the same named material/reflection resources. The timecycle virtual-path entry and parser are present at the e173 addresses already recorded above. The exact stream object class and vehicle-paint-to-reflection descriptor dataflow have not yet been proven in either version.
+
+### Implementation gate
+
+The two prerequisites for a safe first prototype remain:
+
+1. Identify the concrete stream/device class and hook contract for the one virtual path `commoncrc:/data/visualsettings.dat`, in both e161 and e173. Then bundle a controlled replacement in the APK and verify that the parser actually receives it while every other path is passed through unchanged.
+2. Trace the vehicle-paint material from `vehicle_paint1` through shader/pipeline creation to its actual descriptor or uniform binding. Only then can a native reflection enhancement be added without turning the body paint into chrome or affecting unrelated materials.
+
+No engine code has been hooked, no visualsettings values have been changed, no shader has been patched, and no graphics APK has been built. This audit intentionally stops short of an unsafe speculative patch.
