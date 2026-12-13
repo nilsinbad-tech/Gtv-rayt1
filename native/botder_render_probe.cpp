@@ -329,15 +329,11 @@ int patch_engine_callback(struct dl_phdr_info* info, size_t, void* opaque) {
 }
 
 int install_hooks() {
-    HookContext context;
-    dl_iterate_phdr(patch_engine_callback, &context);
-    if (!context.found_engine) {
-        LOGE("Could not locate loaded engine under files/ns/e161 or files/ns/e173");
-        return 0;
-    }
-    LOGI("BOTDER render probe attached to %s; hooks=%d",
-         context.engine_path.c_str(), context.patched);
-    return context.patched;
+    // SAFETY BUILD: do not patch the engine's Vulkan PLT/GOT slots.
+    // The previous probe read caller-owned shader memory inside vkCreateShaderModule
+    // and modified engine relocation slots; both are disabled for crash isolation.
+    LOGI("BOTDER safety probe initialized; Vulkan interception is disabled");
+    return 0;
 }
 }  // namespace
 
