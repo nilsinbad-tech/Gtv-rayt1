@@ -40,7 +40,7 @@ jobs:
           curl -fsSL -o /usr/local/bin/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
           chmod +x /usr/local/bin/apktool
           apktool --version
-      - name: Compile ARM64 BOTDER Vulkan shader capture library
+      - name: Compile ARM64 BOTDER native diagnostic library
         run: |
           NDK="$ANDROID_HOME/ndk/27.2.12479018"
           TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -107,7 +107,7 @@ jobs:
               invoke-static {v1}, Lcom/thegwchr/fuzzy/BOTDERNative;->nativeInit(Ljava/lang/String;)I
               move-result v2
               const-string v0, "BOTDER"
-              const-string v1, "Vulkan shader capture probe initialized"
+              const-string v1, "BOTDER native diagnostic library initialized; Vulkan hooks are disabled"
               invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
           :try_end_0
               .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
@@ -144,8 +144,8 @@ jobs:
           done
           test -s rebuilt-extracted/lib/arm64-v8a/libbotder_render.so
           echo "All original native libraries, engine payloads, and pipeline seed are byte-identical." | tee build-verification.txt
-          echo "BOTDER probe captures runtime SPIR-V modules and Vulkan graphics-pipeline stage mappings." >> build-verification.txt
-          echo "It does not yet modify rendering output; it is the runtime shader identification stage." >> build-verification.txt
+          echo "BOTDER diagnostic library initializes only; Vulkan interception and SPIR-V capture are disabled." >> build-verification.txt
+          echo "It does not modify rendering output and is not a shader-capture build." >> build-verification.txt
           sha256sum BOTDER-Render-Probe.apk | tee -a build-verification.txt
       - name: Upload BOTDER render probe artifact
         uses: actions/upload-artifact@v4
