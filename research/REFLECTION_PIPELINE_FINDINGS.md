@@ -101,6 +101,14 @@ Static disassembly now confirms that both Android engine versions hash and look 
 5. Consider a separate, scaled SSR pass only if depth/color resources and render ordering can be proven available. Otherwise prioritize the engine's existing cubemap/reflection path.
 6. Add BOTDER MEDIUM/HIGH/ULTRA profiles only after every setting has a verified runtime consumer.
 
+## APK-only delivery requirement
+
+The deliverable for the user is one installable modified APK based on the exact verified Gatray release (SHA-256 \`f52d736cb9c72b7a00c4d5c89dcd0a71fa6b1a29e73097e9f1aa94e752561b9e\`). The user must not be asked to copy \`visualsettings.dat\`, edit an RPF, or place loose files into game folders.
+
+Because \`visualsettings.dat\` is normally resolved through the game's data/RPF path and is not established as a standalone file inside the original APK, APK-only delivery requires a verified in-app override route. Candidate architecture: bundle the modified settings as an APK asset and make the app's existing file/VFS layer resolve the bundled override for the exact \`commoncrc:/data/visualsettings.dat\` request. This is only a design candidate: do not implement it until the existing OpenIV/file-hook path is traced and it is proven that the override is loaded before the timecycle parser reads the file. Avoid copying into external storage or asking the user to modify RPFs.
+
+A graphics APK must not be produced by merely adding an unused DAT asset. Before calling a build complete, verify: (1) exact original APK SHA-256; (2) only intended APK entries changed/added; (3) the override is reachable by the engine's actual file path; (4) original engine payloads remain byte-identical unless a separately reviewed native patch is required; (5) APK alignment/signature and package identity; and (6) no unsupported claim of improved reflections without an in-game visual test.
+
 ## Safety status
 
 - Original release APK SHA-256 is checked by the build workflow before modification.
