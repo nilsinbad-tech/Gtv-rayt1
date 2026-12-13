@@ -56,6 +56,18 @@ A targeted ARM64 disassembly pass now goes beyond string presence and finds a co
 
 This is strong static evidence that \`misc.CrossPMultiplier.GlobalEnvironmentReflection\` is not merely an unused string: the engine's timecycle path looks it up from the loaded key/value data and uses the resulting float in a calculation. It does **not** yet establish the key's effective runtime range, whether changing it affects the vehicle-paint shader specifically, or whether it controls the cubemap/specular contribution versus another environment-reflection effect. Do not change the user's baseline value (\`1.00\`) yet. The next step is to trace the adjusted timecycle field into the reflection render/material path and identify a safe controlled test.
 
+## Vehicle material and reflection-resource trace
+
+A separate disassembly pass identified the material-side pieces that must be connected to the timecycle multiplier:
+
+- \`vehicle_paint1\` is referenced by \`RtmaPlugin_QueueReactions\` at e161 \`0x18477b4\`, where it is passed to the material-property lookup routine.
+- The same RTMA plugin code parses the \`SpecularTex\` material property at e161 \`0x18515ec\` and records its result in the plugin object. This confirms that the Android engine has a material-side specular-texture path; it does not yet show the actual vehicle shader instructions.
+- \`ReflectionTex\` is hashed and looked up during \`CRenderTargets::AllocateRenderTargets\` at e161 \`0x1298238\`.
+- The engine also builds the \`DL_REFLECTION_MAP_0\` through \`DL_REFLECTION_MAP_5\` texture-name slots in a separate setup routine around e161 \`0x1314fec\`–\`0x1315130\`.
+- \`ReflectionTex2\` is referenced by \`Water::UpdateDynamicGPU\` at e161 \`0x12b5274\`, so that particular use is part of the water path and must not be mistaken for vehicle paint.
+
+These are now concrete engine-side material and reflection-resource paths, but the disassembly has not yet proven that \`vehicle_paint1\` samples \`ReflectionTex\` or one of the \`DL_REFLECTION_MAP\` slots, nor that the timecycle multiplier reaches that exact shader. The next target is the binding path between the vehicle material, its specular/reflection texture slots, and the render target/pipeline.
+
 ## What the findings establish — and what they do not
 
 The embedded engine has named controls and material bindings for environment reflection, mirror/water reflection, and vehicle paint/specular appearance. This makes it plausible to tune the existing pipeline toward stronger vehicle reflections without an external ReShade layer.
@@ -84,7 +96,7 @@ Static disassembly now confirms that both Android engine versions hash and look 
 
 1. Trace the adjusted timecycle field (`this + 0x2854`, then its derived scalar) into the environment-reflection render/material path, and determine whether vehicle paint consumes it.
 2. Identify a safe shader/resource inspection mechanism that does not patch engine PLT/GOT slots or read caller-owned pointers from a Vulkan callback.
-3. Map vehicle-paint shader inputs and reflection resources before changing any shader.
+3. Trace the `vehicle_paint1` RTMA material properties into the shader/pipeline bindings, including `SpecularTex` and the `DL_REFLECTION_MAP` slots.
 4. First visual prototype: increase environment/specular reflection while preserving the diffuse/albedo pigment, so red remains red and black remains black.
 5. Consider a separate, scaled SSR pass only if depth/color resources and render ordering can be proven available. Otherwise prioritize the engine's existing cubemap/reflection path.
 6. Add BOTDER MEDIUM/HIGH/ULTRA profiles only after every setting has a verified runtime consumer.
