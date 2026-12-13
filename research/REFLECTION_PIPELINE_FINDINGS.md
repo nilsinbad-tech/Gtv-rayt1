@@ -257,3 +257,10 @@ The existing OpenIV libc redirection still cannot be assumed to replace the RPF 
 ## Current readiness
 
 The file-input path is narrowed to a specific virtual method boundary in both e161 and e173. The graphics/material path remains the larger blocker: vehicle paint material metadata and dynamic reflection targets are independently present, but a direct vehicle-paint shader descriptor/uniform link has not yet been demonstrated. No speculative runtime patch has been committed.
+
+
+## Vehicle material family confirmed from RTMA lookup sequence
+
+The RTMA lookup sequence around e161 `RtmaPlugin_QueueReactions` is broader than the single `vehicle_paint1` entry. It queries multiple named vehicle material variants, including `vehicle_detail2`, `vehicle_generic`, `vehicle_interior`, `vehicle_interior2`, `vehicle_licenseplate`, `vehicle_lightsemissive`, `vehicle_mesh`, `vehicle_mesh_enveff`, `vehicle_mesh2_enveff`, and `vehicle_paint1` through additional paint/enveff variants. These are material-reaction/property lookups, not shader source code. This confirms the engine distinguishes paint from other vehicle surface families, which is useful for keeping any future enhancement scoped to paint materials rather than globally increasing all specular response.
+
+The paint lookup is therefore a promising material filter, but the shader binding still needs to be traced at runtime or through a verified pipeline/descriptor mapping. The APK's `pipeline-seed.list` is a binary GVPL seed (about 2 MB); its presence alone does not provide readable SPIR-V shader source or prove a vehicle-paint reflection binding. No shader bytecode was identified for direct patching in the audited APK payload.
