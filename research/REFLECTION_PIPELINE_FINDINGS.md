@@ -264,3 +264,20 @@ The file-input path is narrowed to a specific virtual method boundary in both e1
 The RTMA lookup sequence around e161 `RtmaPlugin_QueueReactions` is broader than the single `vehicle_paint1` entry. It queries multiple named vehicle material variants, including `vehicle_detail2`, `vehicle_generic`, `vehicle_interior`, `vehicle_interior2`, `vehicle_licenseplate`, `vehicle_lightsemissive`, `vehicle_mesh`, `vehicle_mesh_enveff`, `vehicle_mesh2_enveff`, and `vehicle_paint1` through additional paint/enveff variants. These are material-reaction/property lookups, not shader source code. This confirms the engine distinguishes paint from other vehicle surface families, which is useful for keeping any future enhancement scoped to paint materials rather than globally increasing all specular response.
 
 The paint lookup is therefore a promising material filter, but the shader binding still needs to be traced at runtime or through a verified pipeline/descriptor mapping. The APK's `pipeline-seed.list` is a binary GVPL seed (about 2 MB); its presence alone does not provide readable SPIR-V shader source or prove a vehicle-paint reflection binding. No shader bytecode was identified for direct patching in the audited APK payload.
+
+
+## Cross-version trace of the environment-reflection multiplier
+
+A fresh instruction-level comparison of the timecycle calculation in both embedded engines confirms the same dataflow:
+
+- e161 reads the loaded multiplier from the timecycle object at `this + 0x2854` (instruction at `0x1fa0534)).
+- It multiplies that value by the current float at `this + 0x1e18`, then writes the product back to `this + 0x1e18` (instructions at `0x1fa0538`–`0x1fa054c`).
+- e173 performs the same operation at relocated addresses: read `this + 0x2854` at `0x1fbd1f8`, multiply by `this + 0x1e18`, and write the result back at `0x1fbd210`.
+
+This is stronger than confirming a lookup: the configured multiplier actively scales a timecycle field in both engine builds. The semantic name of the field at offset `0x1e18` has not yet been resolved, and there is still no dataflow proof from that field into the vehicle-paint shader or its reflection descriptors. Therefore this parameter is a confirmed live timecycle control, but not yet a confirmed vehicle-body reflection-strength control. Keep the user's baseline at `1.00` until the downstream consumer is identified and a controlled in-game comparison can be made.
+
+## File-device RTTI inventory — stream class still unresolved
+
+A further static inventory of the e161 ELF's RTTI name strings found the engine's file-device class family: `rage::fiDevice`, `fiDeviceRelative`, `fiDeviceCrc`, `fiDeviceLocal`, `fiDeviceMemory`, `fiDeviceCount`, and `fiDeviceGrowBuffer`. This narrows the likely class family involved in virtual-path resolution, and the `commoncrc:/` prefix makes the CRC device family a relevant candidate to investigate.
+
+However, the static image does not expose the live registered device instances in the global device registry. The presence of the RTTI names does not prove which concrete instance handles `commoncrc:/data/visualsettings.dat`, nor does it identify the stream class returned by its open method. The vtable slot observations (device open-like slot `0x30`, stream read slot `0x128`, cleanup slots `0x88` and `0x68`) remain call-site evidence only. No hook or replacement stream should be built until the registered device, returned stream vtable, and ownership contract are established in both e161 and e173.
