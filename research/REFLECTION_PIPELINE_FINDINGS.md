@@ -134,3 +134,14 @@ Do not route the visualsettings override through the existing `mods/%s` overlay 
 ### Next trace target
 
 Trace the engine's `commoncrc:/data/visualsettings.dat` request through the OpenIV/RPF layer to the archive-member read function, and establish whether the existing hook can be extended safely without changing the original engine payload. Separately continue tracing the adjusted timecycle scalar and vehicle-paint material binding. These are independent prerequisites: proving the file override route does not prove the reflection parameter controls vehicle paint.
+
+
+## RPF/VFS layer identification — next boundary narrowed
+
+Inspection of the original embedded e161 engine ELF confirms a separate packfile/streaming subsystem alongside the OpenIV filesystem overlay:
+
+- The engine has the virtual archive path family `commoncrc:/` and reports missing RPF archives through its own archive error path.
+- The symbol table exposes `rage::strPackfileManager::LoadImageIfUnloaded(int, bool)`, `rage::strPackfileManager::InvalidateIndividualFile(char const*)`, and `rage::strStreamingInfoManager::InvalidateFilesForArchive(int, bool)`.
+- The disassembly of `LoadImageIfUnloaded` indexes packfile-manager records, retrieves the archive's image/stream object through a virtual call, and then invokes the packfile load routine. `InvalidateIndividualFile` likewise dispatches through the packfile manager. This is distinct from the `libopeniv.so` wrapper that rewrites OS paths to `mods/%s`.
+
+This narrows the search to the engine's packfile image/member-access path rather than the external mods-directory hook. It does **not** yet identify the exact function that resolves `commoncrc:/data/visualsettings.dat` to an RPF member or the callback/stream object that returns its bytes. That exact member-read boundary, plus load order before `CTimeCycle::ApplyLodScaleModifiers`, remains required before an APK-bundled override can be implemented safely.
