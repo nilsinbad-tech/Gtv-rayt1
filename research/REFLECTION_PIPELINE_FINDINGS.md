@@ -157,3 +157,19 @@ A fresh disassembly of the original embedded e161 engine's named function `CTime
 - The separate `rage::strPackfileManager` symbols remain useful for archive streaming, but their presence alone does not establish that they are the direct reader for this text DAT. Do not hook `LoadImageIfUnloaded` based only on its name.
 
 No file override, engine patch, shader change, or graphics APK has been produced. This disassembly is static evidence only; runtime effect on vehicle paint remains unverified.
+
+
+## visualsettings.dat text-loader call site — parsing stage narrowed
+
+Further ARM64 disassembly around the e161 call site shows the engine passes the literal `commoncrc:/data/visualsettings.dat` (string at file offset `0x53d21`) as an argument to an internal loader/parser at `0x1fa81bc`. The call site is at `0x1fa867c`–`0x1fa8684`.
+
+Inside that helper, the code:
+- constructs/handles a text buffer,
+- searches within the text using `strstr`,
+- hashes parameter names with `rage::atStringHash`,
+- converts numeric text with `atof`,
+- and dispatches through object/function pointers while preparing the loaded key/value data.
+
+This is consistent with the already-confirmed loaded key/value table consumed by `CTimeCycle::ApplyLodScaleModifiers`. It narrows the remaining APK-only override investigation to the helper's input acquisition: identify the object/interface passed by the caller and the virtual method that obtains the file bytes for the supplied virtual path. The helper's parsing behavior alone does not identify whether those bytes came directly from an RPF stream, a VFS cache, or an earlier mounted-file layer.
+
+No hook is installed and no original file is changed. The corresponding e173 loader must still be compared before treating offsets as portable across engine versions.
