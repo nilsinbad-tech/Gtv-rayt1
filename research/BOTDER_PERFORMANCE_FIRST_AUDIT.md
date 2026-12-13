@@ -47,3 +47,38 @@ This mode directly conflicts with the user's requirement to preserve high visual
 3. Inspect the engine's existing shader/pipeline cache and streaming paths before writing runtime hooks.
 4. Establish a reproducible on-device baseline with visual settings unchanged.
 5. Change one variable at a time and keep a rollback build.
+
+
+## New APK audit — BOTDER-Bridge-Compile-Test.apk
+
+Date: 2026-12-13
+Supplied APK SHA-256: `30d350e5caf33f44cf64611478d25005aacbed23f7c5bea4bf77a5ccece53977`
+
+### Confirmed package contents
+- Both engine payloads are present: `assets/engine/e161.bin` and `assets/engine/e173.bin`.
+- Native libraries include `libfzvulkan.so`, `libhook_impl.so`, `libgsl_alloc_hook.so`, `libfile_redirect_hook.so`, and both engine libraries for ARM64.
+- DEX strings confirm application classes/resources for `BOTDERAdvanced`, `BenchmarkResults`, and `VulkanDrivers`.
+- The APK is signed by a self-signed certificate with subject `CN=BOTDER Private Offline`, valid 2026-12-12 through 2036-12-09. Updating an installed copy requires a matching signing certificate; this has not been compared with the installed app.
+
+### Benchmark and launch arguments
+- App text describes a built-in benchmark of about four minutes and five passes, with frame times; it says the game closes at completion and writes results to a file.
+- DEX strings include `-androidFpsTarget=`, `-numTaskSchedulers=4`, and `-numTaskSchedulers=5`.
+- These strings establish UI/argument support, not that either engine sustains 50/60 FPS. Native acceptance and pacing remain unverified.
+
+### Vulkan and hook boundary
+- `libfzvulkan.so` exports Vulkan entry-point wrappers and uses `adrenotools_open_libvulkan`.
+- `libhook_impl.so` contains hook paths for loading a custom Vulkan driver and applying allocator/file-redirection hooks.
+- This confirms driver-loading and hook infrastructure, not a measured rendering optimization. Do not intercept shader-module or graphics-pipeline pointers in this iteration; a previous instrumentation attempt was associated with a SIGBUS and is not a safe basis for performance tuning.
+
+### Gameconfig safety finding
+Three 144-pool XML files were compared:
+- Active packaged `assets/savedata/ns_gameconfig.xml` differs from `ori_gameconfig.xml` only in `FragmentStore` (32,000 to 40,000) and `HandlingData` (1,550 to 1,800).
+- Test-only `mod_gameconfig.xml` contains extreme increases, including `FragmentStore` 32,000 to 1,186,500 (37.08x), `DwdStore` 18,600 to 418,600 (22.51x), `DrawableStore` 75,635 to 475,635 (6.29x), and `TxdStore` 80,000 to 380,000 (4.75x).
+- Do not copy this test config over the active config. The large pool reservations may increase memory pressure and OOM/crash risk; no evidence shows they improve FPS.
+
+### Corrections and remaining unknowns
+- The supplied APK is a distinct concrete compile-test artifact, but it has not been run on the OnePlus 9 Pro.
+- No before/after FPS, frame-time, memory, thermal, or clock telemetry exists yet.
+- Static inspection does not prove that the benchmark results file contains usable per-pass raw frame-time data; verify the output format and code path before relying on it.
+- The earlier safe/inert BOTDER-Render-Probe should be treated as diagnostic-only; do not describe it as a validated shader/pipeline capture tool or optimized build.
+- No modification or rebuild of the supplied APK has been made in this audit.
