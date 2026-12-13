@@ -312,3 +312,17 @@ References:
 - Sollumz, Vehicle Shaders: https://docs.sollumz.org/documentation/fragments.yft/vehicle-shaders
 - Adrian Courrèges, GTA V Graphics Study: https://www.adriancourreges.com/blog/2015/11/02/gta-v-graphics-study/
 - CitizenFX RAGE device interface: https://github.com/citizenfx/fivem/tree/master/code/components/rage-device-five
+
+
+## First implementation strategy — conservative, reversible prototype
+
+The implementation target is now deliberately narrowed to the smallest change supported by the current evidence, rather than waiting for a complete shader reconstruction:
+
+1. Keep the original `visualsettings.dat` as the baseline and preserve every unrelated entry.
+2. Use only `misc.CrossPMultiplier.GlobalEnvironmentReflection` as the first candidate setting, because both e161 and e173 demonstrably load it into the timecycle table and multiply a live timecycle field with it.
+3. Treat a small increase (initial test candidate: 1.10, with 1.00 as the control) as an experiment, not as a guaranteed paint-reflection control. Do not jump to large values or alter corona, puddle, height-reflection, or unverified material settings in the same test.
+4. Do not patch the paint shader or Vulkan callbacks in this first pass. The paint-to-reflection descriptor path is not yet proven, and the previous experimental shader-pointer callback caused a crash risk.
+5. Package the altered DAT only after the exact virtual-path override is demonstrably reachable before the timecycle parser. The current OpenIV overlay redirects physical OS paths to `mods/%s`; it has not yet been proven to replace a member inside `common.rpf` or the engine's `commoncrc:/` stream. Therefore, do not ship an APK that merely contains an unused DAT asset or silently changes an unrelated physical file.
+6. The first deliverable must remain based on the verified original Gatray APK hash, preserve package identity and original engine payloads, pass APK alignment/signature checks, and be labeled a test build until the user confirms the in-game visual result.
+
+This is the chosen implementation order: first prove the narrow DAT override route and run a reversible 1.00-versus-1.10 test; then use the result to decide whether this live timecycle scalar contributes meaningfully to vehicle reflections. Only after that should the paint-specific native shader path be modified. No graphics change is claimed as implemented by this strategy note.
