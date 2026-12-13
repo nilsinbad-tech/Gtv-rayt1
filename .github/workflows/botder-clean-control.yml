@@ -1,0 +1,47 @@
+name: BOTDER clean original control APK
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - botder-native-render-audit
+    paths:
+      - .github/workflows/botder-clean-control.yml
+jobs:
+  control-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+      - name: Download and verify untouched original APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p output input
+          gh release download Gatray --repo "${{ github.repository }}" --pattern "*.apk" --dir input
+          APK="$(find input -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          EXPECTED="f52d736cb9c72b7a00c4d5c89dcd0a71fa6b1a29e73097e9f1aa94e752561b9e"
+          ACTUAL="$(sha256sum "$APK" | awk '{print $1}')"
+          test "$ACTUAL" = "$EXPECTED"
+          cp "$APK" output/BOTDER-Clean-Control.apk
+          cp "$APK" output/original-verified.apk
+          echo "$ACTUAL  BOTDER-Clean-Control.apk (identical to original release)" > output/SHA256.txt
+          unzip -l output/BOTDER-Clean-Control.apk > output/APK-contents.txt
+          if unzip -l output/BOTDER-Clean-Control.apk | grep -qiE 'libbotder_render|BOTDERNative'; then
+            echo "Unexpected BOTDER integration found in clean original APK" >&2
+            exit 1
+          fi
+          cmp "$APK" output/BOTDER-Clean-Control.apk
+          echo "PASS: control APK is byte-for-byte identical to the verified original release."
+          echo "PASS: no BOTDER render library or BOTDERNative smali bridge is present."
+      - name: Upload clean control APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOTDER-Clean-Control
+          path: |
+            output/BOTDER-Clean-Control.apk
+            output/SHA256.txt
+            output/APK-contents.txt
+          retention-days: 14
