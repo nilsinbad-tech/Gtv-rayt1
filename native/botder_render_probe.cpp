@@ -332,7 +332,7 @@ int install_hooks() {
     // SAFETY BUILD: do not patch the engine's Vulkan PLT/GOT slots.
     // The previous probe read caller-owned shader memory inside vkCreateShaderModule
     // and modified engine relocation slots; both are disabled for crash isolation.
-    LOGI("BOTDER native render probe loaded; shader capture bridge is active, Vulkan interception remains disabled for stability");
+    LOGI("BOTDER native diagnostic library loaded; Vulkan interception and shader capture are disabled");
     return 0;
 }
 }  // namespace
