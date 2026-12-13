@@ -115,3 +115,22 @@ A graphics APK must not be produced by merely adding an unused DAT asset. Before
 - Original native libraries, engine payloads, and pipeline seed are verified byte-identical in the probe artifact.
 - No rendering shader has been modified.
 - No SSR or hardware ray tracing implementation has been demonstrated.
+
+
+## OpenIV file-redirection hook audit — APK-only override implications
+
+A direct ARM64 disassembly of the original APK's `libopeniv.so` (and the byte-identical `libopn161.so` companion) clarifies what the existing OpenIV hook can and cannot do:
+
+- Both libraries export wrappers for `open`, `open64`, `__open_2`, `stat`, `lstat`, `fstat`, `fopen`, and `opendir`.
+- The `open` wrapper calls an internal `redirect_path()` helper before forwarding the request to the real `open` function. The same source file/function names are retained in the ELF symbol table (`openiv_mods.cpp`).
+- The redirect helper explicitly tests path prefixes and `.rpf` occurrences, constructs candidate paths using the literal `mods/%s`, checks candidate existence, and only then substitutes the path. Its strings also identify the app's `openiv.disabled` switch and `mods.log`.
+- This is evidence of an existing *filesystem mod-overlay mechanism*, not evidence that APK assets can be served directly to the engine or that a file nested inside `common.rpf` can be replaced through the same mechanism.
+- The hook's current path transformation does not demonstrate interception of the engine's internal RPF member lookup for `commoncrc:/data/visualsettings.dat`. Therefore, simply adding a DAT to `assets/` would still risk producing an unused file.
+
+### Consequence for the implementation
+
+Do not route the visualsettings override through the existing `mods/%s` overlay until a test proves the engine requests that exact physical path. The APK-only candidate remains: bundle a controlled override in the APK, make it available from app-private storage during startup if required, and integrate at the actual VFS/RPF member-resolution boundary before the timecycle loader reads it. The precise boundary and initialization order are not yet proven. No native hook or game file has been modified.
+
+### Next trace target
+
+Trace the engine's `commoncrc:/data/visualsettings.dat` request through the OpenIV/RPF layer to the archive-member read function, and establish whether the existing hook can be extended safely without changing the original engine payload. Separately continue tracing the adjusted timecycle scalar and vehicle-paint material binding. These are independent prerequisites: proving the file override route does not prove the reflection parameter controls vehicle paint.
