@@ -40,7 +40,7 @@ The low-memory preset also contains other graphics keys, but that does not estab
 
 A second static pass over both original engine payloads found concrete configuration/resource paths: `user:/ns_gameconfig.xml`, `common:/data/gameconfig.xml`, and `commoncrc:/data/visualsettings.dat`. Both engine versions also reference `commandline.txt`, `shader-cache`, `common.rpf`, `update/update.rpf`, and `update/update2.rpf`. The strongest next target is to inspect the game's actual `ns_gameconfig.xml` and `visualsettings.dat` content and determine whether the reflection identifiers are consumed there. These path strings prove that the engine knows those paths, not that a particular reflection key is valid in either file.
 
-This narrows the next investigation: trace the engine's actual configuration-file and RPF loading path, then determine where the native reflection identifiers are read. The original launcher additions are not copied or repurposed.
+This narrows the next investigation: trace the engine's actual configuration-file and RPF loading path, then determine where the native reflection identifiers are read. The original launcher additions are not copied or repurposed.\n\n### User-supplied gameconfig.xml audit\n\nThe supplied `gameconfig.xml` is a `fwAllConfigs` / `CGameConfig` document dominated by `PoolSizes`, population limits, streaming buffers, model-info limits, effects limits, and thread priorities. The visible document structure contains no vehicle-paint, specular, environment-reflection, reflection-quality, or reflection-render-target settings. It is therefore a memory/streaming configuration, not the place to tune the requested mirror-like body reflections. Preserve it unchanged for this graphics task; changing its pools would add crash risk without evidence of a reflection benefit.
 
 ## What the findings establish — and what they do not
 
@@ -57,7 +57,7 @@ The previous crash-risk path is still present as dormant source code and must no
 ## Next technical steps
 
 1. Trace native engine configuration-file access and identify the real settings source.
-2. Identify a safe shader-capture mechanism that does not patch the engine's PLT/GOT slots or read untrusted pointers in the vulnerable callback.
+2. Identify a safe shader/resource inspection mechanism that does not patch engine PLT/GOT slots or read caller-owned pointers from a Vulkan callback.
 3. Map vehicle-paint shader inputs and reflection resources before changing any shader.
 4. First visual prototype: increase environment/specular reflection while preserving the diffuse/albedo pigment, so red remains red and black remains black.
 5. Consider a separate, scaled SSR pass only if depth/color resources and render ordering can be proven available. Otherwise prioritize the engine's existing cubemap/reflection path.
