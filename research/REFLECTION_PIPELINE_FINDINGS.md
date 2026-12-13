@@ -145,3 +145,15 @@ Inspection of the original embedded e161 engine ELF confirms a separate packfile
 - The disassembly of `LoadImageIfUnloaded` indexes packfile-manager records, retrieves the archive's image/stream object through a virtual call, and then invokes the packfile load routine. `InvalidateIndividualFile` likewise dispatches through the packfile manager. This is distinct from the `libopeniv.so` wrapper that rewrites OS paths to `mods/%s`.
 
 This narrows the search to the engine's packfile image/member-access path rather than the external mods-directory hook. It does **not** yet identify the exact function that resolves `commoncrc:/data/visualsettings.dat` to an RPF member or the callback/stream object that returns its bytes. That exact member-read boundary, plus load order before `CTimeCycle::ApplyLodScaleModifiers`, remains required before an APK-bundled override can be implemented safely.
+
+
+## Timecycle consumer disassembly — loaded-table boundary confirmed
+
+A fresh disassembly of the original embedded e161 engine's named function `CTimeCycle::ApplyLodScaleModifiers` at `0x1fa44d8` confirms the consumer side of the settings pipeline:
+
+- The function receives a `rage::tcKeyframeUncompressed&` object and accesses its key/value metadata and backing table; it does not open a file or resolve an RPF member itself.
+- The `misc.CrossPMultiplier.GlobalEnvironmentReflection` entry is found in that already-loaded table, and its float is read from the matching entry before the function applies the timecycle modifier calculation.
+- Therefore the file-read/override point is upstream of this function: the unresolved work is locating the code that populates the `tcKeyframeUncompressed` key/value table from `commoncrc:/data/visualsettings.dat`, not modifying this consumer.
+- The separate `rage::strPackfileManager` symbols remain useful for archive streaming, but their presence alone does not establish that they are the direct reader for this text DAT. Do not hook `LoadImageIfUnloaded` based only on its name.
+
+No file override, engine patch, shader change, or graphics APK has been produced. This disassembly is static evidence only; runtime effect on vehicle paint remains unverified.
