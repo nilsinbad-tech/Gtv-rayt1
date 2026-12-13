@@ -46,6 +46,16 @@ This narrows the next investigation: trace the engine's actual configuration-fil
 
 The supplied `gameconfig.xml` is a `fwAllConfigs` / `CGameConfig` document dominated by `PoolSizes`, population limits, streaming buffers, model-info limits, effects limits, and thread priorities. The visible document structure contains no vehicle-paint, specular, environment-reflection, reflection-quality, or reflection-render-target settings. It is therefore a memory/streaming configuration, not the place to tune the requested mirror-like body reflections. Preserve it unchanged for this graphics task; changing its pools would add crash risk without evidence of a reflection benefit.
 
+## Static disassembly: GlobalEnvironmentReflection lookup traced
+
+A targeted ARM64 disassembly pass now goes beyond string presence and finds a concrete lookup path in both embedded engine versions:
+
+- Both engines contain the \`commoncrc:/data/visualsettings.dat\` path and pass it into the \`CTimeCycle::ApplyLodScaleModifiers\` configuration-loading path. In e161, the path is referenced at \`0x1fa867c\` and passed to the loader at \`0x1fa81bc\`. In e173, the corresponding path reference is at \`0x1fc5340\` and is passed to \`0x1fc4e80\`.
+- Both engines directly reference the key \`misc.CrossPMultiplier.GlobalEnvironmentReflection\`, hash it with \`rage::atStringHash\`, and binary-search the loaded key/value table. The key reference and lookup begin at e161 \`0x1fa56d0\` and e173 \`0x1fc2394\`.
+- The resulting float is stored in the timecycle object's field at offset \`0x2854\` (e161 \`0x1fa56dc\`; e173 \`0x1fc23a0\`) and read back in the timecycle calculation (e161 \`0x1fa0534\`; e173 \`0x1fbd1f8\`). The calculation multiplies that value by another timecycle scalar before writing the adjusted result.
+
+This is strong static evidence that \`misc.CrossPMultiplier.GlobalEnvironmentReflection\` is not merely an unused string: the engine's timecycle path looks it up from the loaded key/value data and uses the resulting float in a calculation. It does **not** yet establish the key's effective runtime range, whether changing it affects the vehicle-paint shader specifically, or whether it controls the cubemap/specular contribution versus another environment-reflection effect. Do not change the user's baseline value (\`1.00\`) yet. The next step is to trace the adjusted timecycle field into the reflection render/material path and identify a safe controlled test.
+
 ## What the findings establish — and what they do not
 
 The embedded engine has named controls and material bindings for environment reflection, mirror/water reflection, and vehicle paint/specular appearance. This makes it plausible to tune the existing pipeline toward stronger vehicle reflections without an external ReShade layer.
@@ -68,11 +78,11 @@ The user-provided `visualsettings.dat` archive was previously extracted and meas
 - `puddles.scale` = `0.015`; `puddles.range` = `0.15`; `puddles.depth` = `0.9`.
 - `distantlights.sizeReflections` = `0.8`; `distantlights.sizeUpscaleReflections` = `1.5`.
 
-Static engine-string inspection confirms the presence of `misc.CrossPMultiplier.GlobalEnvironmentReflection` in both Android engine payloads. It does not yet prove that editing the matching `visualsettings.dat` key changes vehicle paint reflection intensity at runtime. The corona z-bias keys affect corona depth bias for reflection contexts, not a proven vehicle-paint gloss control. `heightReflect.*` and `reflection.tweaks.*` have not been confirmed as active consumers in these Android payloads. Do not alter these values or infer an effective range until the loader/consumer path is traced.
+Static disassembly now confirms that both Android engine versions hash and look up `misc.CrossPMultiplier.GlobalEnvironmentReflection` from the timecycle key/value table and use its float in a timecycle calculation. It still does not prove that editing the key changes vehicle paint reflection intensity at runtime. The corona z-bias keys affect corona depth bias for reflection contexts, not a proven vehicle-paint gloss control. `heightReflect.*` and `reflection.tweaks.*` have not been confirmed as active consumers in these Android payloads. Do not alter these values or infer an effective range until the loader/consumer path is traced.
 
 ## Next technical steps
 
-1. Trace native engine configuration-file access and identify the real settings source, starting with the confirmed `visualsettings.dat` path and the `GlobalEnvironmentReflection` key.
+1. Trace the adjusted timecycle field (`this + 0x2854`, then its derived scalar) into the environment-reflection render/material path, and determine whether vehicle paint consumes it.
 2. Identify a safe shader/resource inspection mechanism that does not patch engine PLT/GOT slots or read caller-owned pointers from a Vulkan callback.
 3. Map vehicle-paint shader inputs and reflection resources before changing any shader.
 4. First visual prototype: increase environment/specular reflection while preserving the diffuse/albedo pigment, so red remains red and black remains black.
